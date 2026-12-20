@@ -6,6 +6,19 @@ const PUBLIC = ["/login", "/auth", "/contact"];
 // Keeps the session fresh and sends signed-out visitors to the sign-in screen.
 // The database enforces access on its own (RLS); this is only for navigation.
 export async function proxy(request: NextRequest) {
+  // The link in the sign-in email can land on any page with ?code=...; hand it to the confirm route.
+  const q = request.nextUrl.searchParams;
+  if (request.nextUrl.pathname !== "/auth/confirm" && (q.has("code") || q.has("token_hash"))) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/auth/confirm";
+    return NextResponse.redirect(url);
+  }
+  if (q.has("error_code") || q.has("error_description")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "?e=link";
+    return NextResponse.redirect(url);
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_KEY!, {
     cookies: {
