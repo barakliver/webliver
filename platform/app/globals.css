@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #1a1613;
+  --color-muted: #6b6259;
+  --color-faint: #a79881;
+  --color-gold: var(--accent);
+  --color-ivory: #faf7f2;
+  --color-dark: #0e0c0a;
+  --color-line: rgba(26, 22, 19, 0.09);
+  --color-rule: rgba(26, 22, 19, 0.16);
+  --font-serif: var(--font-frank), "Frank Ruhl Libre", serif;
+  --font-sans: var(--font-heebo), Heebo, system-ui, sans-serif;
+  --ease-lux: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  /* white-label accent: set per producer, never hard-coded elsewhere */
+  --accent: #b08d57;
+}
+
+html {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  font-family: var(--font-sans);
+  font-weight: 300;
+  min-height: 100dvh;
+}
+
+/* numbers and currency never reorder inside RTL text */
+.ltr-num {
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.gold-rule {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(176, 141, 87, 0), var(--accent) 30%, rgba(176, 141, 87, 0.1));
+}
+
+@keyframes veil {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+.veil { animation: veil 0.6s var(--ease-lux) both; }
+@media (prefers-reduced-motion: reduce) {
+  .veil { animation: none; }
+}
+
+input[type="range"] { accent-color: var(--color-ink); width: 100%; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
