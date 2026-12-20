@@ -1,10 +1,13 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
 import { Check, ChevronRight } from "lucide-react";
-import { Ltr, Track, btnOutline, shekel } from "@/components/ui";
+import { addBudgetItem, addTask, addTimeline, addVendor, deleteEvent, saveBar, setPaid, setVendorStatus, toggleTask } from "@/app/actions";
+import { AddForm } from "@/components/forms";
+import { Ltr, Track, btnPrimary, shekel } from "@/components/ui";
 import { MIXES, barOrder, type Mix } from "@/lib/bar";
-import { daysUntil, heDate, sum, type EventRec } from "@/lib/data";
+import type { EventRec } from "@/lib/db";
+import { heDate, sum } from "@/lib/util";
 
 const TABS = [
   ["overview", "סקירה"],
@@ -15,23 +18,39 @@ const TABS = [
   ["bar", "בר"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 // One event, one page. Everything about the event is a tab here, not a separate screen.
-export function EventView({ event, initialTab }: { event: EventRec; initialTab?: string }) {
+export function EventView({ event, days, initialTab }: { event: EventRec; days: number; initialTab?: string }) {
   const [tab, setTab] = useState<Tab>(TABS.some(([k]) => k === initialTab) ? (initialTab as Tab) : "overview");
-  const [tasks, setTasks] = useState(event.tasks);
-  const [vendors, setVendors] = useState(event.vendors);
+  const [, start] = useTransition();
+  const [err, setErr] = useState("");
+  const [tasks, flipTask] = useOptimistic(event.tasks, (list, id: string) => list.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+  const [vendors, flipVendor] = useOptimistic(event.vendors, (list, id: string) =>
+    list.map((v) => (v.id === id ? { ...v, status: v.status === "מאושר" ? ("בהמתנה" as const) : ("מאושר" as const) } : v)));
   const [vfilter, setVfilter] = useState<"הכל" | "מאושר" | "בהמתנה">("הכל");
-  const [guests, setGuests] = useState(Math.min(600, Math.max(60, Math.round(event.guests / 10) * 10)));
-  const [hours, setHours] = useState(5);
-  const [drinkers, setDrinkers] = useState(75);
-  const [mix, setMix] = useState<Mix>("מגוון");
+
+  const saved = { guests: clamp(Math.round(event.guests / 10) * 10, 60, 600), hours: event.bar_hours, drinkers: event.bar_drinkers, mix: event.bar_mix };
+  const [guests, setGuests] = useState(saved.guests);
+  const [hours, setHours] = useState(saved.hours);
+  const [drinkers, setDrinkers] = useState(saved.drinkers);
+  const [mix, setMix] = useState<Mix>(saved.mix);
+  const [barBusy, setBarBusy] = useState(false);
+  const barDirty = guests !== saved.guests || hours !== saved.hours || drinkers !== saved.drinkers || mix !== saved.mix;
 
   const bar = useMemo(() => barOrder(guests, hours, drinkers, mix), [guests, hours, drinkers, mix]);
-  const total = sum(event.budget.map((b) => b.total));
-  const paid = sum(event.budget.map((b) => b.paid));
+  const total = sum(event.budget_items.map((b) => b.total));
+  const paid = sum(event.budget_items.map((b) => b.paid));
   const done = tasks.filter((t) => t.done).length;
   const pending = vendors.filter((v) => v.status === "בהמתנה").length;
+
+  // run a save in the background and surface a failure instead of losing it silently
+  const save = (fn: () => Promise<{ ok: boolean; error?: string }>, optimistic?: () => void) =>
+    start(async () => {
+      optimistic?.();
+      const r = await fn();
+      setErr(r.ok ? "" : r.error ?? "השמירה נכשלה.");
+    });
 
   const row = "flex w-full items-center justify-between border-b border-line py-4 text-right";
 
@@ -43,7 +62,7 @@ export function EventView({ event, initialTab }: { event: EventRec; initialTab?:
         </Link>
         <h1 className="mt-4 font-serif text-[36px] leading-tight font-light tracking-[.01em]">{event.names}</h1>
         <p className="mt-1 text-[13.5px] text-muted">
-          {event.kind} · <Ltr>{heDate(event.date)}</Ltr> · {event.venue}
+          {event.kind} · <Ltr>{heDate(event.event_date)}</Ltr>{event.venue && ` · ${event.venue}`}
         </p>
       </header>
 
@@ -57,13 +76,14 @@ export function EventView({ event, initialTab }: { event: EventRec; initialTab?:
           </button>
         ))}
       </div>
+      {err && <p role="alert" className="px-6 pt-4 text-[13px] text-gold">{err}</p>}
 
       <div key={tab} className="veil px-6 pt-6">
         {tab === "overview" && (
           <>
             <div className="flex items-end gap-3">
-              <Ltr className="font-serif text-[96px] leading-[.85] font-light">{daysUntil(event.date)}</Ltr>
-              <span className="pb-1 text-[14px] text-muted">ימים לאירוע</span>
+              <Ltr className="font-serif text-[96px] leading-[.85] font-light">{Math.abs(days)}</Ltr>
+              <span className="pb-1 text-[14px] text-muted">{days >= 0 ? "ימים לאירוע" : "ימים מאז האירוע"}</span>
             </div>
             <div className="gold-rule mt-6 mb-2" />
             {[
@@ -80,13 +100,16 @@ export function EventView({ event, initialTab }: { event: EventRec; initialTab?:
                 </span>
               </button>
             ))}
-            <div className="flex items-center justify-between py-4">
-              <span className="text-[15px] font-normal">אישורי הגעה</span>
-              <span className="text-left">
-                <Ltr className="block font-serif text-[22px] font-light">{event.rsvp} / {event.guests}</Ltr>
-                <span className="text-[11.5px] text-faint">מסך אישורים והושבה בשלב הבא</span>
-              </span>
+            <div className="flex items-center justify-between border-b border-line py-4">
+              <span className="text-[15px] font-normal">מוזמנים</span>
+              <Ltr className="font-serif text-[22px] font-light">{event.guests}</Ltr>
             </div>
+            <button
+              className="mt-8 text-[12.5px] text-faint underline underline-offset-4"
+              onClick={() => { if (confirm(`למחוק את האירוע "${event.names}" וכל מה שבתוכו? אי אפשר לשחזר.`)) save(() => deleteEvent(event.id)); }}
+            >
+              מחיקת האירוע
+            </button>
           </>
         )}
 
@@ -94,20 +117,19 @@ export function EventView({ event, initialTab }: { event: EventRec; initialTab?:
           <>
             <p className="pb-3 text-[13px] text-muted"><Ltr>{done} / {tasks.length}</Ltr> הושלמו</p>
             <Track value={tasks.length ? done / tasks.length : 0} />
-            {[...tasks].sort((a, b) => Number(a.done) - Number(b.done) || a.due.localeCompare(b.due)).map((t) => (
-              <button
-                key={t.id} className={row} aria-pressed={t.done}
-                onClick={() => setTasks(tasks.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))}
-              >
+            {[...tasks].sort((a, b) => Number(a.done) - Number(b.done) || (a.due ?? "9").localeCompare(b.due ?? "9")).map((t) => (
+              <button key={t.id} className={row} aria-pressed={t.done} onClick={() => save(() => toggleTask(t.id, !t.done), () => flipTask(t.id))}>
                 <span className="flex items-center gap-3">
-                  <span className={`flex size-6 items-center justify-center rounded-full border transition-colors duration-500 ${t.done ? "border-gold bg-gold text-ivory" : "border-rule"}`}>
+                  <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border transition-colors duration-500 ${t.done ? "border-gold bg-gold text-ivory" : "border-rule"}`}>
                     {t.done && <Check size={14} strokeWidth={1.6} />}
                   </span>
                   <span className={`text-[15px] ${t.done ? "text-faint line-through" : "font-normal"}`}>{t.title}</span>
                 </span>
-                <Ltr className="text-[12.5px] text-faint">{heDate(t.due).slice(0, 5)}</Ltr>
+                {t.due && <Ltr className="text-[12.5px] text-faint">{heDate(t.due).slice(0, 5)}</Ltr>}
               </button>
             ))}
+            <AddForm label="משימה חדשה" action={addTask.bind(null, event.id)}
+              fields={[{ name: "title", label: "מה צריך לעשות", required: true }, { name: "due", label: "עד מתי", type: "date" }]} />
           </>
         )}
 
@@ -120,21 +142,35 @@ export function EventView({ event, initialTab }: { event: EventRec; initialTab?:
               </div>
               <div>
                 <p className="text-[12px] tracking-[.14em] text-faint">נותר</p>
-                <Ltr className="font-serif text-[30px] font-light text-gold">{shekel(total - paid)}</Ltr>
+                <Ltr className="font-serif text-[30px] font-light text-gold">{shekel(Math.max(0, total - paid))}</Ltr>
               </div>
             </div>
-            {event.budget.map((b) => (
-              <div key={b.name} className="border-b border-line py-4">
+            {event.budget_items.map((b) => (
+              <div key={b.id} className="border-b border-line py-4">
                 <div className="flex items-baseline justify-between pb-2.5">
                   <span className="text-[15px] font-normal">{b.name}</span>
                   <Ltr className="font-serif text-[17px]">{shekel(b.total)}</Ltr>
                 </div>
-                <Track value={b.paid / b.total} gold={b.paid < b.total} />
-                <p className="pt-2 text-[11.5px] text-faint">
-                  {b.paid >= b.total ? "שולם במלואו" : <>שולם <Ltr>{shekel(b.paid)}</Ltr> · נותר <Ltr>{shekel(b.total - b.paid)}</Ltr></>}
-                </p>
+                <Track value={b.total ? b.paid / b.total : 0} gold={b.paid < b.total} />
+                <label className="flex items-center justify-between pt-2 text-[11.5px] text-faint">
+                  <span>{b.paid >= b.total && b.total > 0 ? "שולם במלואו" : <>נותר <Ltr>{shekel(Math.max(0, b.total - b.paid))}</Ltr></>}</span>
+                  <span className="flex items-center gap-2">
+                    שולם ₪
+                    <input
+                      key={b.paid} type="number" inputMode="numeric" min={0} defaultValue={b.paid} dir="ltr" aria-label={`שולם עבור ${b.name}`}
+                      onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== b.paid) save(() => setPaid(b.id, v)); }}
+                      className="h-8 w-24 border-b border-rule bg-transparent text-left text-[14px] text-ink outline-none focus:border-gold"
+                    />
+                  </span>
+                </label>
               </div>
             ))}
+            <AddForm label="סעיף תקציב חדש" action={addBudgetItem.bind(null, event.id)}
+              fields={[
+                { name: "name", label: "סעיף", required: true },
+                { name: "total", label: "סכום כולל ₪", inputMode: "numeric", ltr: true, half: true },
+                { name: "paid", label: "שולם עד כה ₪", inputMode: "numeric", ltr: true, half: true },
+              ]} />
           </>
         )}
 
@@ -149,13 +185,13 @@ export function EventView({ event, initialTab }: { event: EventRec; initialTab?:
               ))}
             </div>
             {vendors.filter((v) => vfilter === "הכל" || v.status === vfilter).map((v) => (
-              <div key={v.name} className="flex items-center justify-between border-b border-line py-4">
+              <div key={v.id} className="flex items-center justify-between border-b border-line py-4">
                 <span>
                   <span className="block text-[15px] font-normal">{v.name}</span>
-                  <span className="text-[12px] text-faint">{v.role} · <Ltr>{v.time}</Ltr></span>
+                  <span className="text-[12px] text-faint">{v.role}{v.role && v.arrival && " · "}{v.arrival && <Ltr>{v.arrival}</Ltr>}</span>
                 </span>
                 <button
-                  onClick={() => setVendors(vendors.map((x) => (x.name === v.name ? { ...x, status: x.status === "מאושר" ? "בהמתנה" : "מאושר" } : x)))}
+                  onClick={() => save(() => setVendorStatus(v.id, v.status === "מאושר" ? "בהמתנה" : "מאושר"), () => flipVendor(v.id))}
                   className={`px-2 py-2 text-[12.5px] tracking-[.04em] ${v.status === "מאושר" ? "text-ink" : "text-gold"}`}
                   aria-label={`${v.name}: ${v.status}. לחיצה משנה`}
                 >
@@ -163,26 +199,34 @@ export function EventView({ event, initialTab }: { event: EventRec; initialTab?:
                 </button>
               </div>
             ))}
+            <AddForm label="ספק חדש" action={addVendor.bind(null, event.id)}
+              fields={[
+                { name: "name", label: "שם הספק", required: true },
+                { name: "role", label: "תחום", half: true },
+                { name: "arrival", label: "שעת הגעה", type: "time", half: true },
+              ]} />
           </>
         )}
 
         {tab === "timeline" && (
-          event.timeline.length ? (
-            <>
-              {event.timeline.map((r) => (
-                <div key={r.time} className="flex gap-5 border-b border-line py-4">
-                  <Ltr className="w-12 font-serif text-[17px] text-gold">{r.time}</Ltr>
-                  <span>
-                    <span className="block text-[15px] font-normal">{r.title}</span>
-                    <span className="text-[12px] text-faint">{r.who}</span>
-                  </span>
-                </div>
-              ))}
-              <p className="pt-4 text-[12px] text-faint">שליחת הלו״ז לצוות ולספקים בשלב הבא.</p>
-            </>
-          ) : (
-            <p className="py-10 text-center text-[14px] text-muted">עדיין אין לו״ז לאירוע הזה.</p>
-          )
+          <>
+            {event.timeline_items.length === 0 && <p className="py-6 text-[14px] text-muted">עדיין אין לו״ז לאירוע הזה.</p>}
+            {event.timeline_items.map((r) => (
+              <div key={r.id} className="flex gap-5 border-b border-line py-4">
+                <Ltr className="w-12 font-serif text-[17px] text-gold">{r.at}</Ltr>
+                <span>
+                  <span className="block text-[15px] font-normal">{r.title}</span>
+                  <span className="text-[12px] text-faint">{r.who}</span>
+                </span>
+              </div>
+            ))}
+            <AddForm label="שורה חדשה בלו״ז" action={addTimeline.bind(null, event.id)}
+              fields={[
+                { name: "at", label: "שעה", type: "time", required: true, half: true },
+                { name: "who", label: "מי", half: true },
+                { name: "title", label: "מה קורה", required: true },
+              ]} />
+          </>
         )}
 
         {tab === "bar" && (
@@ -230,9 +274,20 @@ export function EventView({ event, initialTab }: { event: EventRec; initialTab?:
                 </div>
               ))}
             </div>
-            <div className="pt-5">
-              <button className={btnOutline} disabled title="בשלב הבא">שליחת הזמנה לספק · בקרוב</button>
-            </div>
+            {barDirty && (
+              <div className="pt-5">
+                <button className={btnPrimary} disabled={barBusy}
+                  onClick={async () => {
+                    setBarBusy(true);
+                    const r = await saveBar(event.id, { guests, bar_hours: hours, bar_drinkers: drinkers, bar_mix: mix });
+                    setBarBusy(false);
+                    setErr(r.ok ? "" : r.error);
+                  }}>
+                  {barBusy ? "שומר…" : "שמירת החישוב לאירוע"}
+                </button>
+                <p className="pt-2 text-[12px] text-faint">השמירה מעדכנת גם את מספר המוזמנים של האירוע.</p>
+              </div>
+            )}
           </>
         )}
       </div>

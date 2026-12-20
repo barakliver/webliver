@@ -1,17 +1,18 @@
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { signOut } from "@/app/actions";
 import { PageTitle } from "@/components/ui";
+import { getProfile } from "@/lib/db";
 
 // Everything that is not daily work lives here, so the main tabs stay at four.
 const rows = [
-  { label: "צוות ועובדים", note: "הזמנה בקישור, בלי הרשמה" },
-  { label: "ספקים מומלצים", note: "הרשימה שלך, משותפת לזוגות" },
+  { label: "הזמנת זוגות וצוות", note: "כניסה בקישור, כל אחד רואה רק את האירוע שלו" },
+  { label: "אישורי הגעה והושבה", note: "רשימת מוזמנים ושולחנות" },
   { label: "חוזים וחתימות", note: "תבניות וחתימה מהטלפון" },
-  { label: "מיתוג", note: "שם, לוגו וצבע" },
-  { label: "האתר ותיק העבודות", note: "תמונות וטקסטים" },
+  { label: "ספקים מומלצים", note: "הרשימה שלך, משותפת לזוגות" },
+  { label: "מיתוג ואתר", note: "לוגו, צבע, תמונות וטקסטים" },
 ];
 
-export default function More() {
+export default async function More() {
+  const profile = await getProfile();
   return (
     <>
       <PageTitle title="עוד" />
@@ -25,9 +26,11 @@ export default function More() {
             <span className="text-[11px] tracking-[.1em] text-faint">בקרוב</span>
           </div>
         ))}
-        <Link href="/login" className="flex items-center justify-between border-t border-b border-rule py-5 text-[15px] text-muted">
-          יציאה <ChevronLeft size={16} strokeWidth={1.5} />
-        </Link>
+        <form action={signOut} className="border-y border-rule">
+          <button className="flex w-full items-center justify-between py-5 text-[15px] text-muted">
+            יציאה <span className="ltr-num text-[12px] text-faint">{profile?.email}</span>
+          </button>
+        </form>
       </div>
     </>
   );

@@ -1,18 +1,41 @@
 "use client";
-import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Kicker, Ltr, btnPrimary } from "@/components/ui";
+import { createClient } from "@/lib/supabase/browser";
 
 // One way in for everyone: email, then a 6-digit code. No passwords, no sign-up form.
-// Demo: the code is not checked yet. Real sending arrives with the database.
-export default function Login() {
+function LoginForm() {
   const router = useRouter();
+  const linkFailed = useSearchParams().get("e") === "link";
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(linkFailed ? "הקישור כבר לא בתוקף. בקשו קוד חדש." : "");
   const [otp, setOtp] = useState<string[]>(Array(6).fill(""));
   const cells = useRef<(HTMLInputElement | null)[]>([]);
   const validEmail = /.+@.+\..+/.test(email);
   const full = otp.every(Boolean);
+
+  async function send() {
+    if (!validEmail || busy) return;
+    setBusy(true); setMsg("");
+    const { error } = await createClient().auth.signInWithOtp({
+      email: email.trim(),
+      options: { emailRedirectTo: `${location.origin}/auth/confirm` },
+    });
+    setBusy(false);
+    if (error) return setMsg(error.status === 429 ? "נשלחו יותר מדי קודים. נסו שוב בעוד כמה דקות." : "לא הצלחנו לשלוח קוד. בדקו את הכתובת ונסו שוב.");
+    setOtp(Array(6).fill("")); setSent(true);
+  }
+
+  async function verify(code = otp.join("")) {
+    if (code.length !== 6 || busy) return;
+    setBusy(true); setMsg("");
+    const { error } = await createClient().auth.verifyOtp({ email: email.trim(), token: code, type: "email" });
+    if (error) { setBusy(false); return setMsg("הקוד שגוי או שפג תוקפו."); }
+    router.replace("/today"); router.refresh();
+  }
 
   function setDigit(i: number, raw: string) {
     const digits = raw.replace(/\D/g, "");
@@ -21,12 +44,14 @@ export default function Login() {
       const next = Array(6).fill("").map((_, k) => digits[k] ?? "");
       setOtp(next);
       cells.current[Math.min(digits.length, 6) - 1]?.focus();
+      if (digits.length >= 6) verify(next.join(""));
       return;
     }
     const next = [...otp];
     next[i] = digits;
     setOtp(next);
     if (digits && i < 5) cells.current[i + 1]?.focus();
+    if (next.every(Boolean)) verify(next.join(""));
   }
 
   return (
@@ -36,7 +61,7 @@ export default function Login() {
       <h1 className="font-serif text-[40px] leading-tight font-light tracking-[.01em]">כניסה</h1>
 
       {!sent ? (
-        <form className="mt-8 flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); if (validEmail) setSent(true); }}>
+        <form className="mt-8 flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <label className="flex flex-col gap-2 text-[13px] text-muted">
             כתובת המייל שלך
             <input
@@ -46,11 +71,11 @@ export default function Login() {
               placeholder="name@example.com"
             />
           </label>
-          <button className={btnPrimary} disabled={!validEmail}>שלחו לי קוד</button>
+          <button className={btnPrimary} disabled={!validEmail || busy}>{busy ? "שולח…" : "שלחו לי קוד"}</button>
           <p className="text-[12.5px] leading-relaxed text-faint">בלי סיסמה ובלי הרשמה. קוד חד פעמי מגיע למייל.</p>
         </form>
       ) : (
-        <form className="mt-6 flex flex-col gap-7" onSubmit={(e) => { e.preventDefault(); if (full) router.push("/today"); }}>
+        <form className="mt-6 flex flex-col gap-7" onSubmit={(e) => { e.preventDefault(); verify(); }}>
           <p className="text-[14px] leading-relaxed text-muted">
             שלחנו קוד בן 6 ספרות אל <Ltr className="font-normal text-ink">{email}</Ltr>
           </p>
@@ -66,13 +91,20 @@ export default function Login() {
               />
             ))}
           </div>
-          <button className={btnPrimary} disabled={!full}>אישור והמשך</button>
+          <button className={btnPrimary} disabled={!full || busy}>{busy ? "בודק…" : "אישור והמשך"}</button>
           <p className="text-center text-[13px] leading-relaxed text-muted">
             לא קיבלתם? בדקו בספאם או{" "}
-            <button type="button" className="font-normal text-gold" onClick={() => setOtp(Array(6).fill(""))}>שלחו קוד חדש</button>
+            <button type="button" className="font-normal text-gold" onClick={send}>שלחו קוד חדש</button>
+            {" · "}
+            <button type="button" className="text-faint" onClick={() => { setSent(false); setMsg(""); }}>מייל אחר</button>
           </p>
         </form>
       )}
+      <p role="alert" className="mt-5 min-h-5 text-[13px] text-gold">{msg}</p>
     </main>
   );
+}
+
+export default function Login() {
+  return <Suspense><LoginForm /></Suspense>;
 }
