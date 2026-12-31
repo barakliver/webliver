@@ -107,6 +107,13 @@ function resolveAppUrl(site: string): string {
   }
 }
 
+/* The example file once shipped 972500000000, and a server that copied it sent
+   every WhatsApp click to nobody. That placeholder counts as not set. */
+function resolveWhatsapp(): string {
+  const set = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '').replace(/\D/g, '');
+  return set && set !== '972500000000' ? set : '972526604320';
+}
+
 const SITE_URL = resolveSiteUrl();
 
 export const publicEnv = {
@@ -124,7 +131,7 @@ export const publicEnv = {
      while the example file quietly shipped 972500000000 to anybody who
      copied it. A placeholder number is worse than none. The variable still
      wins, for a second producer or a changed line. */
-  whatsapp:  (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '972526604320').replace(/\D/g, ''),
+  whatsapp:  resolveWhatsapp(),
   /* Where an accessibility problem is reported. A statement that names no
      way to reach anybody does not meet the requirement it is written for. */
   contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'barakliver@gmail.com',
