@@ -81,14 +81,15 @@ export class Office {
   // The nearest position from which every corner of the building is on screen.
   #wholeOffice() {
     const key = this.camera.aspect;
-    if (this.whole?.key === key) return this.whole;
+    if (this.whole?.key === key && this.whole.edge === this.edge) return this.whole;
+    const edge = this.edge ?? HALF_Z;
     const probe = new T.PerspectiveCamera(this.camera.fov, key, 0.5, 400), dir = new T.Vector3(...VIEWS.all.offset).normalize();
-    const corners = [-HALF_X, HALF_X].flatMap((x) => [[x, 0, HALF_Z + 0.3], [x, H + 1, -HALF_Z]].map((c) => new T.Vector3(...c)));
+    const corners = [-HALF_X, HALF_X].flatMap((x) => [[x, 0, edge + 0.3], [x, H + 1, -HALF_Z]].map((c) => new T.Vector3(...c)));
     let best = null;
-    for (let far = 30; far < 180 && !best; far += 1) for (let z = -1; z <= 4 && !best; z += 0.5) {
+    for (let far = 30; far < 180 && !best; far += 1) for (let z = this.single ? -3 : -1; z <= 4 && !best; z += 0.5) {
       const to = new T.Vector3(0, 0, z);
       probe.position.copy(dir).multiplyScalar(far).add(to); probe.lookAt(to); probe.updateMatrixWorld();
-      if (corners.every((c) => { const p = c.clone().project(probe); return Math.abs(p.x) < 0.97 && Math.abs(p.y) < 0.95; })) best = { key, to, from: probe.position.clone() };
+      if (corners.every((c) => { const p = c.clone().project(probe); return Math.abs(p.x) < 0.97 && Math.abs(p.y) < 0.95; })) best = { key, edge: this.edge, to, from: probe.position.clone() };
     }
     return (this.whole = best);
   }
@@ -143,7 +144,7 @@ export class Office {
   }
 
   #room(room, i, logo) {
-    const front = i >= 3, area = this.#area(room.id, (i % 3 - 1) * PITCH, front ? ROW : -ROW, W, D);
+    const front = i >= 3, area = this.#area(room.id, this.single ? 0 : (i % 3 - 1) * PITCH, front ? ROW : -ROW, W, D);
     const { g, block } = area, z = -D / 2, wall = room.color;
     for (let k = 0; k < 14; k++) box(g, W, 0.02, D / 14 - 0.01, k % 2 ? '#D9BF9F' : '#D3B793', 0, 0.01, z + (k + 0.5) * (D / 14)).castShadow = false;
     if (front) { // doorway to the corridor
@@ -189,7 +190,13 @@ export class Office {
     this.scene.add(this.root);
     this.nav = new Nav(-HALF_X, -HALF_Z, HALF_X, HALF_Z);
     this.places = { desk: [], chair: [] }; this.spots = { cafeteria: [], games: [] }; this.desks = [];
-    box(this.root, HALF_X * 2 + 0.5, 0.3, HALF_Z * 2 + 0.5, PAPER, 0, -0.16, 0);
+    // A single room stands behind the shared middle row, with no empty plots beside it.
+    this.single = state.rooms.length === 1;
+    if (this.single) {
+      this.edge = 5.65;
+      box(this.root, HALF_X * 2 + 0.5, 0.3, 11.8, PAPER, 0, -0.16, 0); box(this.root, W + 0.7, 0.3, D + 0.4, PAPER, 0, -0.16, -ROW);
+      if (this.view.kind === 'all') this.#fly(true);
+    } else box(this.root, HALF_X * 2 + 0.5, 0.3, HALF_Z * 2 + 0.5, PAPER, 0, -0.16, 0);
     box(this.root, HALF_X * 2, 0.02, 11.3, '#E6E1D8', 0, 0, 0);
     state.rooms.slice(0, 6).forEach((r, i) => this.#room(r, i, logos[i]));
     const cafe = this.#area('cafeteria', -PITCH, 0, W, 7.6), play = this.#area('games', PITCH, 0, W, 7.6), boss = this.#area('manager', 0, 0, 7.8, 7.6);

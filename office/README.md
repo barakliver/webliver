@@ -33,3 +33,10 @@ The button at the bottom of the menu adds two entries to `~/.claude/settings.jso
 - `furniture/`: Poly Haven, CC0: metal_office_desk, SchoolChair_01, CoffeeCart_01, coffee_table_round_01, drawer_cabinet, wooden_bookshelf_worn, metal_stool_02, potted_plant_04, croissant, Camera_01.
 - `logo-before-i-do.png`, `heart.png`: the Before I Do brand kit, unchanged apart from size.
 - Everything else is built in code (`public/furniture.js`).
+
+## Cloud page (trial, one room)
+
+`cloud/` holds the same office as a private Claude artifact. The page keeps tasks in its own private database and sends each one to the Claude session that manages the office. Nothing runs on a computer. `sh cloud/build.sh <folder>` collects the files to upload.
+
+- `tasks/<id>`: `to, text, status (sent, working, waiting, answered, done, failed), at, doneAt, question, answer, result, thread`.
+- `people/<id>`: `state (working, idle), title, since, at`. The managing session writes these.

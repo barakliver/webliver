@@ -1,0 +1,15 @@
+body{color-scheme:light}
+nav h2{margin:20px 0 8px;font-size:17px}
+#give{display:grid;gap:8px;margin-top:14px}
+#give label{font-weight:600}
+textarea{width:100%;font:inherit;color:inherit;background:#fff;border:1px solid var(--soft);border-radius:8px;padding:10px;resize:vertical}
+#give .btn:disabled{background:var(--soft);color:var(--ink);cursor:default}
+#note{padding:10px 12px;border-radius:8px;background:#E6ECF7}
+#note.bad{background:#FBE6E5}
+.task{padding:10px 0;border-top:1px solid var(--line)}
+.task b{display:block;overflow-wrap:anywhere}
+.task .sub{color:var(--muted);font-size:14px;margin:0}
+.task .result{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.task a{color:var(--deep)}
+#card h2{font-size:22px}
+@media(max-width:760px){#card{max-height:66%}}

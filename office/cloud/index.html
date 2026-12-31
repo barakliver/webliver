@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>המשרד</title>
+<meta name="claude:search" content="A private 3D office in Hebrew where the owner gives tasks to a small team of characters. Clicking a character opens a card to send a task, answer a question and read results. Characters sit at desks while work runs and rest in a cafeteria or games room when free. Also: agent dashboard, virtual office.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="cloud.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <button id="menuBtn" class="btn" aria-expanded="false" aria-controls="menu">צוות</button>
+  <h1>המשרד</h1>
+  <p id="count" aria-live="polite">טוען…</p>
+  <button id="allBtn" class="btn">כל המשרד</button>
+</header>
+<nav id="menu" aria-label="צוות">
+  <div id="teams"></div>
+  <h2>משימות</h2>
+  <div id="tasks"></div>
+</nav>
+<main>
+  <canvas id="scene" aria-label="תצוגה תלת־ממדית של המשרד"></canvas>
+  <p id="loading">טוען את המשרד…</p>
+  <section id="card" hidden aria-label="פרטי עובד">
+    <div id="top"></div>
+    <form id="give">
+      <label for="text" id="giveLabel"></label>
+      <textarea id="text" rows="3" maxlength="1800"></textarea>
+      <p id="note" role="status" hidden></p>
+      <button class="btn" id="go">שליחה</button>
+    </form>
+    <div id="more"></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
