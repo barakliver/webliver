@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>המשרד של ברק ליור</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/three-addons/"}}</script>
+</head>
+<body>
+<header>
+  <button id="menuBtn" class="btn" aria-expanded="false" aria-controls="menu">צוותים</button>
+  <h1>המשרד</h1>
+  <p id="count" aria-live="polite">טוען…</p>
+  <button id="allBtn" class="btn">כל המשרד</button>
+</header>
+<nav id="menu" aria-label="צוותים">
+  <div id="teams"></div>
+  <details id="loose" hidden>
+    <summary></summary>
+    <p>בחר אילו תיקיות שייכות לחדר.</p>
+    <ul></ul>
+  </details>
+</nav>
+<main>
+  <canvas id="scene" aria-label="תצוגה תלת־ממדית של המשרד"></canvas>
+  <button id="alert" hidden><b>!</b><span></span></button>
+  <p id="loading">טוען את המשרד…</p>
+  <section id="card" hidden aria-label="פרטי עובד"></section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

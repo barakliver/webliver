@@ -1,0 +1,23 @@
+{
+  "port": 4317,
+  "manager": "ברק ליור",
+  "rooms": [
+    {
+      "id": "before-i-do",
+      "name": "Before I Do",
+      "subtitle": "אתר ולידים",
+      "color": "#4F6BA5",
+      "logo": "assets/logo-before-i-do.png",
+      "match": ["before-i-do", "beforeido", "before_i_do", "before i do"],
+      "people": [
+        {
+          "id": "lead",
+          "name": "מאיה",
+          "role": "ראש צוות",
+          "avatar": "assets/avatar.glb",
+          "about": "מנהלת את השיחה הראשית בפרויקט: מקבלת ממך משימות, מחלקת אותן לצוות ומחזירה תשובה."
+        }
+      ]
+    }
+  ]
+}
