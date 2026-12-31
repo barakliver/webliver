@@ -29,7 +29,7 @@ The button at the bottom of the menu adds two entries to `~/.claude/settings.jso
 
 ## Assets
 
-- `avatar.glb`: Microsoft Rocketbox, Business_Female_01 with three clips, converted from FBX. MIT, see `public/assets/ROCKETBOX-LICENSE.md`.
-- `desk.glb`, `chair.glb`: Poly Haven, metal_office_desk and SchoolChair_01. CC0.
+- `people/`: twelve Microsoft Rocketbox characters and shared motions (sit, idle, walk) for women and men, converted from FBX with smaller textures. MIT, see `public/assets/ROCKETBOX-LICENSE.md`. Sources: Business_Female_01, Female_Adult_01, 05, 08, 14, 17 (`f1`-`f6`); Male_Adult_08, 12, 13, 14, 16, 04 (`m1`-`m6`).
+- `furniture/`: Poly Haven, CC0: metal_office_desk, SchoolChair_01, CoffeeCart_01, coffee_table_round_01, drawer_cabinet, wooden_bookshelf_worn, metal_stool_02, potted_plant_04, croissant, Camera_01.
 - `logo-before-i-do.png`, `heart.png`: the Before I Do brand kit, unchanged apart from size.
 - Everything else is built in code (`public/furniture.js`).

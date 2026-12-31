@@ -134,6 +134,7 @@ export class Office {
     this.areas.set(id, { center: new T.Vector3(x, 0, z), pad });
     return {
       g,
+      prop: (name, px, pz, yaw = 0, y = 0, scale = 1) => (this.places[name] ??= []).push([x + px, z + pz, yaw, y, scale]),
       block: (ax, az, bx, bz) => this.nav.block(x + ax, z + az, x + bx, z + bz),
       chair: (cx, cz, yaw) => this.places.chair.push([x + cx, z + cz, yaw]),
       seat: (sx, sz, yaw, ax, az) => this.spots[id].push({ x: x + sx, z: z + sz, yaw, pose: 'sit', aside: { x: x + ax, z: z + az } }),
@@ -159,7 +160,7 @@ export class Office {
     if (logo) { const w = kind ? 1.45 : 1.3; picture(g, logo, w, w * (logo.image.height / logo.image.width), kind ? -2.2 : -2.9, kind ? 1.4 : 1.5, z + 0.012); }
     if (!kind) picture(g, icon(room.theme, ['#95A7CC', '#F4F6FB'].includes(room.color) ? '#33497A' : PAPER), logo ? 0.95 : 1.25, logo ? 0.95 : 1.25, logo ? -1.55 : -2.4, 1.5, z + 0.012);
     sign(g, room.name, room.subtitle, 3.2, -2.2, H + 0.45, z - 0.05);
-    THEMES[room.theme]?.(g, z + 0.03, block);
+    THEMES[room.theme]?.(g, z + 0.03, block, area.prop);
 
     room.people.forEach((p, n) => {
       const [x, dz] = DESKS[n % DESKS.length], st = group(g, x, dz, DESK_TURN);
@@ -167,9 +168,16 @@ export class Office {
       const at = (a, b) => { const v = st.localToWorld(new T.Vector3(a, 0, b)); return { x: v.x, z: v.z }; };
       const screen = monitor(st), d = at(0, 0), c = at(0, 0.72), s = at(0, 0.62);
       this.places.desk.push([d.x, d.z, DESK_TURN]); this.places.chair.push([c.x, c.z, DESK_TURN + Math.PI]);
+      if (!n) this.#onDesk(st);
       this.nav.block(d.x - 0.45, d.z - 0.85, d.x + 0.45, d.z + 0.85); this.nav.block(c.x - 0.2, c.z - 0.2, c.x + 0.2, c.z + 0.2);
       this.desks.push({ room, person: p, station: st, screen, seat: { ...s, yaw: DESK_TURN + Math.PI, pose: 'sit', aside: at(0, 1.35) } });
     });
+  }
+
+  // The team lead's desk has a small plant.
+  #onDesk(st) {
+    const v = st.localToWorld(new T.Vector3(-0.68, 0, -0.1));
+    (this.places['desk-plant'] ??= []).push([v.x, v.z, 0, 0.74, 1]);
   }
 
   async #build(state) {
@@ -190,15 +198,16 @@ export class Office {
     managerOffice(boss.g, state.manager, boss);
     bake(this.root);
 
-    const [desk, chair] = await Promise.all([load.loadAsync('assets/desk.glb'), load.loadAsync('assets/chair.glb')]);
-    this.#copies(desk.scene, this.places.desk, new T.Vector3(0.85, 0.94, 0.85));
-    this.#copies(chair.scene, this.places.chair, new T.Vector3(1.08, 1.08, 1.08));
+    const size = { desk: [0.85, 0.94, 0.85], chair: [1.08, 1.08, 1.08] };
+    await Promise.all(Object.entries(this.places).map(async ([name, places]) =>
+      this.#copies((await load.loadAsync(`assets/furniture/${name}.glb`)).scene, places, size[name] || [1, 1, 1])));
 
     const rest = { cafeteria: [...this.spots.cafeteria], games: [...this.spots.games] };
     const chosen = this.desks.map((d, i) => ({ ...d, rest: (rest[i % 2 ? 'games' : 'cafeteria'].shift() || rest.cafeteria.shift() || rest.games.shift()) }));
+    const motion = Object.fromEntries(await Promise.all(['f', 'm'].map(async (k) => [k, (await load.loadAsync(`assets/people/motion-${k}.glb`)).animations])));
     const avatars = await Promise.all(chosen.map((d) => once(d.person.avatar, load)));
     chosen.forEach((d, i) => {
-      const w = new Worker({ ...d, room: d.room.id, id: d.person.id, name: d.person.name, gltf: avatars[i], nav: this.nav });
+      const w = new Worker({ ...d, room: d.room.id, id: d.person.id, name: d.person.name, gender: d.person.gender, motion: motion[d.person.gender] || motion.f, gltf: avatars[i], nav: this.nav });
       this.scene.add(w.root); this.workers.set(`${w.room}/${w.id}`, w);
     });
   }
@@ -210,7 +219,7 @@ export class Office {
     model.traverse((o) => {
       if (!o.isMesh) return;
       const many = new T.InstancedMesh(o.geometry, o.material, places.length);
-      places.forEach(([x, z, yaw], i) => many.setMatrixAt(i, at.compose(new T.Vector3(x, 0.02, z), q.setFromAxisAngle(up, yaw), scale).multiply(o.matrixWorld)));
+      places.forEach(([x, z, yaw, y = 0, k = 1], i) => many.setMatrixAt(i, at.compose(new T.Vector3(x, 0.02 + y, z), q.setFromAxisAngle(up, yaw), new T.Vector3(...scale).multiplyScalar(k)).multiply(o.matrixWorld)));
       many.castShadow = many.receiveShadow = true;
       this.scene.add(many);
     });

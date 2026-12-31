@@ -2,7 +2,7 @@ import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { FONT, INK, PAPER, canvasTexture } from './kit.js';
 
-const SPEED = 1.295; // metres per second in the walk clip
+const SPEED = { f: 1.295, m: 1.4 }; // metres per second in each walk clip
 const v = () => new T.Vector3();
 const X = new T.Vector3(1, 0, 0);
 
@@ -16,8 +16,8 @@ function turn(bone, worldRot) {
 const angleFrom = (a, b, c) => Math.acos(T.MathUtils.clamp((a * a + b * b - c * c) / (2 * a * b), -1, 1));
 
 export class Worker {
-  constructor({ id, room, name, gltf, station, screen, seat, rest, nav }) {
-    Object.assign(this, { id, room, station, screen, seat, rest, nav, state: null, t: Math.random() * 20, typing: 0 });
+  constructor({ id, room, name, gender, gltf, motion, station, screen, seat, rest, nav }) {
+    Object.assign(this, { id, room, station, screen, seat, rest, nav, speed: SPEED[gender] || SPEED.f, state: null, t: Math.random() * 20, typing: 0 });
     this.root = new T.Group();
     const model = clone(gltf.scene);
     model.scale.setScalar(0.01);
@@ -28,7 +28,7 @@ export class Worker {
     this.root.add(this.hitbox, this.#label(name));
     this.mixer = new T.AnimationMixer(model);
     this.clips = {};
-    for (const original of gltf.animations) {
+    for (const original of motion) {
       const c = original.clone();
       // The walk clip moves forward by itself; the path moves her instead.
       if (c.name === 'walk') for (const tr of c.tracks) if (/^Bip01\.position/.test(tr.name)) for (let i = 0; i < tr.values.length; i += 3) tr.values[i] = tr.values[i + 2] = 0;
@@ -82,7 +82,7 @@ export class Worker {
   #walk(dt) {
     if (!this.path) return;
     this.pose = 'walk';
-    let step = SPEED * 0.95 * dt;
+    let step = this.speed * 0.95 * dt;
     while (this.path.length) {
       const d = v().subVectors(this.path[0], this.root.position), left = d.length();
       if (left > step) {
@@ -109,7 +109,7 @@ export class Worker {
     this.typing += (type - this.typing) * (1 - Math.exp(-dt * 4));
     if (this.typing > 0.01) { this.root.updateMatrixWorld(true); this.arms.forEach((a) => this.#type(a)); }
     if (type) this.#drawScreen();
-    this.label.position.y += ((this.pose === 'sit' ? 1.5 : 1.95) - this.label.position.y) * k;
+    this.label.position.y += ((this.pose === 'sit' ? 1.52 : 2.02) - this.label.position.y) * k;
   }
 
   // Rocketbox has no typing clip, so the arms are solved onto the keyboard.

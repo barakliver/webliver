@@ -21,7 +21,7 @@
      "name": "מאיה",
      "gender": "f",
      "role": "ראשת צוות",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/f1.glb",
      "about": "מנהלת את השיחה הראשית בפרויקט: מקבלת ממך משימות, מחלקת אותן לצוות ומחזירה תשובה."
     },
     {
@@ -29,7 +29,7 @@
      "name": "אורי",
      "gender": "m",
      "role": "מפתח",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/m1.glb",
      "about": "מקבל מראש הצוות משימות בנייה: קוד, תיקונים ומחקר."
     },
     {
@@ -37,7 +37,7 @@
      "name": "נועם",
      "gender": "m",
      "role": "בודק",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/m2.glb",
      "about": "בודק את העבודה: בדיקות, סקירת קוד ואימות."
     },
     {
@@ -45,7 +45,7 @@
      "name": "שירה",
      "gender": "f",
      "role": "שיווק ולידים",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/f2.glb",
      "about": "כותבת מודעות ומסרים ומטפלת בלידים מהאתר.",
      "tasks": [
       "marketing",
@@ -79,7 +79,7 @@
      "name": "יונתן",
      "gender": "m",
      "role": "ראש צוות",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/m3.glb",
      "about": "מנהל את השיחה הראשית בפרויקט: מקבל ממך משימות, מחלק אותן לצוות ומחזיר תשובה."
     },
     {
@@ -87,7 +87,7 @@
      "name": "תמר",
      "gender": "f",
      "role": "מפתחת",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/f3.glb",
      "about": "מקבלת מראש הצוות משימות בנייה: קוד, תיקונים ומחקר."
     },
     {
@@ -95,7 +95,7 @@
      "name": "עידו",
      "gender": "m",
      "role": "בודק",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/m4.glb",
      "about": "בודק את העבודה: בדיקות, סקירת קוד ואימות."
     },
     {
@@ -103,7 +103,7 @@
      "name": "רוני",
      "gender": "f",
      "role": "אבטחה ופרטיות",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/f4.glb",
      "about": "בודקת הרשאות, מידע אישי וחתימות.",
      "tasks": [
       "security",
@@ -135,7 +135,7 @@
      "name": "דנה",
      "gender": "f",
      "role": "ראשת צוות",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/f5.glb",
      "about": "מנהלת את השיחה הראשית בפרויקט: מקבלת ממך משימות, מחלקת אותן לצוות ומחזירה תשובה."
     },
     {
@@ -143,7 +143,7 @@
      "name": "איתי",
      "gender": "m",
      "role": "מפתח",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/m5.glb",
      "about": "מקבל מראש הצוות משימות בנייה: קוד, תיקונים ומחקר."
     },
     {
@@ -151,7 +151,7 @@
      "name": "ליאור",
      "gender": "m",
      "role": "בודק",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/m6.glb",
      "about": "בודק את העבודה: בדיקות, סקירת קוד ואימות."
     },
     {
@@ -159,7 +159,7 @@
      "name": "גילי",
      "gender": "f",
      "role": "מעצבת",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/f6.glb",
      "about": "מעצבת מסכים, גרפים ונראות.",
      "tasks": [
       "design",
@@ -193,7 +193,7 @@
      "name": "אלון",
      "gender": "m",
      "role": "ראש צוות",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/m1.glb",
      "about": "מנהל את השיחה הראשית בפרויקט: מקבל ממך משימות, מחלק אותן לצוות ומחזיר תשובה."
     },
     {
@@ -201,7 +201,7 @@
      "name": "הילה",
      "gender": "f",
      "role": "מפתחת",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/f1.glb",
      "about": "מקבלת מראש הצוות משימות בנייה: קוד, תיקונים ומחקר."
     },
     {
@@ -209,7 +209,7 @@
      "name": "עמית",
      "gender": "m",
      "role": "בודק",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/m2.glb",
      "about": "בודק את העבודה: בדיקות, סקירת קוד ואימות."
     },
     {
@@ -217,7 +217,7 @@
      "name": "יעל",
      "gender": "f",
      "role": "כותבת תוכן",
-     "avatar": "assets/avatar.glb",
+     "avatar": "assets/people/f2.glb",
      "about": "כותבת טקסטים, רשימות והנחיות לזוגות.",
      "tasks": [
       "content",

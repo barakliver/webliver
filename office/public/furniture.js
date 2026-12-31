@@ -22,18 +22,17 @@ export function sofa(g, x, z, turn, seats, color) {
   for (const a of [-1, 1]) for (const b of [-0.3, 0.3]) box(s, 0.05, 0.13, 0.05, WOOD, a * (w / 2 - 0.1), 0.065, b);
 }
 
-export function shelf(g, x, z, turn, fill) {
+// Books on the shelves of the bookcase model.
+export function bookcase(g, prop, x, z, turn, tones) {
+  prop('bookshelf', x, z, turn);
   const s = group(g, x, z, turn);
-  for (const y of [0.05, 0.6, 1.15, 1.7]) box(s, 1.5, 0.04, 0.36, WOOD, 0, y, 0);
-  for (const e of [-1, 1]) box(s, 0.04, 1.7, 0.36, WOOD, e * 0.75, 0.87, 0);
-  for (let r = 0; r < 3; r++) fill(s, 0.07 + r * 0.55, r);
+  [0.09, 0.4, 0.68, 0.99, 1.3, 1.68].forEach((y, r) => {
+    for (let i = 0; i < 11 - ((r * 5) % 4) * 2; i++) {
+      const h = 0.18 + ((i * 7 + r * 3) % 4) * 0.02;
+      box(s, 0.07, h, 0.2, tones[(i + r) % tones.length], -0.55 + i * 0.09, y + h / 2, 0);
+    }
+  });
 }
-export const books = (tones) => (s, y, r) => {
-  for (let i = 0; i < 9 - r * 2; i++) {
-    const h = 0.3 + ((i * 7 + r * 3) % 4) * 0.035;
-    box(s, 0.09, h, 0.24, tones[(i + r) % tones.length], -0.62 + i * 0.115, y + h / 2, 0);
-  }
-};
 
 export function monitor(g) {
   box(g, 0.66, 0.39, 0.03, INK, 0, 1.1, -0.145); box(g, 0.05, 0.2, 0.03, INK, 0, 0.84, -0.17); box(g, 0.24, 0.015, 0.16, INK, 0, 0.75, -0.16);
@@ -71,10 +70,11 @@ const frame = (g, w, h, x, y, z, m = INK) => { box(g, w + 0.1, h + 0.1, 0.04, m,
 
 // Fitting furniture per room. Coordinates are inside the room; `block` keeps walkers out.
 export const THEMES = {
-  leads(g, z, block) {
+  leads(g, z, block, prop) {
     frame(g, 2, 1.1, 0.75, 1.5, z); box(g, 2, 1.1, 0.02, PAPER, 0.75, 1.5, z + 0.025);
     [4, 3, 2].forEach((n, c) => { for (let i = 0; i < n; i++) box(g, 0.5, 0.17, 0.02, [BLUE, SOFT, DEEP][c], 0.12 + c * 0.63, 1.9 - i * 0.24, z + 0.045); });
-    shelf(g, 4.1, -1.2, -Math.PI / 2, books([PAPER, DEEP, SOFT, INK])); block(3.85, -2, 4.4, -0.4);
+    prop('drawers', 4.1, -1.2, -Math.PI / 2);
+    for (let i = 0; i < 9; i++) box(g, 0.2, 0.2 + (i % 3) * 0.02, 0.07, [PAPER, DEEP, SOFT, INK][i % 4], 4.1, 1.29 + (i % 3) * 0.01, -1.6 + i * 0.09); block(3.85, -2, 4.4, -0.4);
     sofa(g, 3.85, 1.4, -Math.PI / 2, 2, DEEP); block(3.4, 0.4, 4.4, 2.4);
     plant(g, 3.9, 2.95);
   },
@@ -95,7 +95,7 @@ export const THEMES = {
     tube(g, 0.13, 0.13, 0.05, steel(), 3.56, 0.5, 1.1).rotation.z = Math.PI / 2; block(3.55, 0.6, 4.4, 1.6);
     plant(g, 3.9, 2.8);
   },
-  charts(g, z, block) {
+  charts(g, z, block, prop) {
     frame(g, 2.3, 1.25, 0.65, 1.5, z);
     picture(g, canvasTexture(736, 400, (c) => { // decoration only: no numbers, so it cannot pass for data
       c.fillStyle = INK; c.fillRect(0, 0, 736, 400);
@@ -106,7 +106,7 @@ export const THEMES = {
     box(e, 1, 0.75, 0.03, PAPER, 0, 1.15, 0.02); for (const s of [-1, 1]) box(e, 0.04, 1.6, 0.04, WOOD, s * 0.42, 0.8, -0.03);
     [BLUE, SOFT, DEEP, INK, WOOD, GREEN].forEach((c, i) => box(e, 0.24, 0.24, 0.02, c, -0.3 + (i % 3) * 0.3, 1.31 - Math.floor(i / 3) * 0.32, 0.04));
     block(3.2, 0.4, 4.3, 1.4);
-    shelf(g, 4.1, -1.2, -Math.PI / 2, books([PAPER, BLUE, DEEP])); block(3.85, -2, 4.4, -0.4);
+    prop('drawers', 4.1, -1.3, -Math.PI / 2); block(3.8, -2, 4.4, -0.6);
     plant(g, 3.9, 2.8);
   },
   planning(g, z, block) {
@@ -121,20 +121,23 @@ export const THEMES = {
     });
     block(3.5, 0.9, 4.4, 2.1); plant(g, 3.9, 2.85);
   },
-  bakery(g, z, block) {
+  bakery(g, z, block, prop) {
     const crust = ['#C07A35', '#D39A55', '#A8642A'];
-    const loaves = (s, y, r) => { for (let i = 0; i < 5; i++) { const l = ball(s, 1, crust[(i + r) % 3], -0.58 + i * 0.29, y + 0.09, 0); l.scale.set(0.12, 0.1, 0.17); } };
-    shelf(g, 4.1, -1.5, -Math.PI / 2, loaves); block(3.85, -2.3, 4.4, -0.7);
-    const w = group(g, 0.75, z + 0.18); for (const y of [1.15, 1.65]) { box(w, 2.1, 0.04, 0.32, WOOD, 0, y, 0); for (let i = 0; i < 7; i++) { const l = ball(w, 1, crust[i % 3], -0.87 + i * 0.29, y + 0.1, 0.02); l.scale.set(0.12, 0.1, 0.13); } }
+    const bread = (s, x, y) => { const l = ball(s, 1, crust[Math.round(Math.abs(x) * 10) % 3], x, y + 0.09, 0); l.scale.set(0.12, 0.1, 0.15); };
+    prop('drawers', 4.1, -1.5, -Math.PI / 2); block(3.8, -2.2, 4.4, -0.8);
+    for (let i = 0; i < 5; i++) prop('croissant', 4.1, -1.94 + i * 0.22, 0.2, 1.17, 1.15);
+    const w = group(g, 0.75, z + 0.18);
+    for (const y of [1.15, 1.65]) { box(w, 2.1, 0.04, 0.32, WOOD, 0, y, 0); for (let i = 0; i < 7; i++) bread(w, -0.87 + i * 0.29, y + 0.02); }
     box(g, 1, 0.06, 1.5, WOOD, 3.8, 0.88, 0.9); for (const a of [-0.42, 0.42]) for (const b of [-0.66, 0.66]) box(g, 0.07, 0.85, 0.07, WOOD, 3.8 + a, 0.43, 0.9 + b);
     ball(g, 0.16, '#F1E2C6', 3.75, 0.98, 0.7).scale.y = 0.6; tube(g, 0.035, 0.035, 0.5, DARKWOOD, 3.75, 0.95, 1.2).rotation.x = Math.PI / 2; block(3.3, 0.1, 4.4, 1.7);
+    for (let i = 0; i < 3; i++) prop('croissant', 4.05, 0.45 + i * 0.16, 0.3, 0.9, 1.15);
     for (const [x, zz, t] of [[3.75, 2.5, 0.2], [4.1, 2.9, -0.3]]) { const s = box(g, 0.45, 0.62, 0.3, '#E9DFCB', x, 0.31, zz); s.rotation.y = t; const b = box(g, 0.28, 0.12, 0.31, '#D9822B', x, 0.34, zz); b.rotation.y = t; } block(3.5, 2.3, 4.4, 3.1);
   },
-  studio(g, z, block) {
+  studio(g, z, block, prop) {
     box(g, 2.1, 1.7, 0.03, '#DDE8D8', 0.65, 1.2, z + 0.02); tube(g, 0.06, 0.06, 2.3, GREY, 0.65, 2.1, z + 0.08).rotation.z = Math.PI / 2; // backdrop
     const c = group(g, 3.5, -0.9, -2.2); // camera on a tripod
     for (let i = 0; i < 3; i++) { const l = tube(c, 0.018, 0.018, 1.3, INK, Math.sin(i * 2.1) * 0.2, 0.62, Math.cos(i * 2.1) * 0.2, 8); l.rotation.set(-Math.cos(i * 2.1) * 0.3, 0, Math.sin(i * 2.1) * 0.3); }
-    box(c, 0.22, 0.2, 0.34, INK, 0, 1.36, 0); tube(c, 0.075, 0.065, 0.2, GREY, 0, 1.36, 0.26).rotation.x = Math.PI / 2; box(c, 0.05, 0.05, 0.2, GREY, 0, 1.5, 0); block(3.1, -1.3, 3.9, -0.5);
+    box(c, 0.16, 0.04, 0.16, INK, 0, 1.27, 0); prop('camera', 3.5, -0.9, -2.2, 1.28, 2); block(3.1, -1.3, 3.9, -0.5);
     const s = group(g, 4.05, 0.35, -2); tube(s, 0.02, 0.02, 1.7, INK, 0, 0.85, 0, 8); tube(s, 0.25, 0.25, 0.02, INK, 0, 0.02, 0);
     const lamp = group(s, 0, 0, 0, 1.75); lamp.rotation.x = 0.3; box(lamp, 0.62, 0.62, 0.16, INK, 0, 0, 0); box(lamp, 0.56, 0.56, 0.02, paint('#FFFDF4', 0.5), 0, 0, 0.09); block(3.8, 0.1, 4.4, 0.6);
     [['#C9A47C', 3.8, 1.5, ['#C24B3A', '#D9702B']], ['#C9A47C', 3.85, 2.25, ['#5E8F4A', '#86AD5B']]].forEach(([w, x, zz, veg]) => { // vegetable crates
@@ -146,13 +149,13 @@ export const THEMES = {
 };
 
 export function cafeteria(g, add) {
-  const { block, seat, stand, chair } = add;
+  const { block, seat, stand, chair, prop } = add;
   box(g, 6.8, 2.1, 0.12, DEEP, 0, 1.05, -3.6); block(-3.4, -3.7, 3.4, -2.6);
   box(g, 6, 0.95, 0.6, WOOD, 0, 0.475, -3.1); box(g, 6.1, 0.05, 0.7, PAPER, 0, 0.975, -3.1);
-  box(g, 0.5, 0.45, 0.42, INK, -1.9, 1.22, -3.1); box(g, 0.3, 0.05, 0.3, steel(), -1.9, 1.02, -2.95); box(g, 0.4, 0.1, 0.02, steel(), -1.9, 1.36, -2.88); // coffee machine
+  prop('coffee-cart', -4, -1.2, Math.PI / 2); block(-4.5, -2.1, -3.45, -0.1);
   for (let i = 0; i < 6; i++) tube(g, 0.045, 0.035, 0.1, i % 2 ? BLUE : PAPER, -1.35 + i * 0.13, 1.05, -3.1 + (i % 2) * 0.1, 14);
   tube(g, 0.24, 0.12, 0.1, SOFT, 0.4, 1.05, -3.1); for (let i = 0; i < 6; i++) ball(g, 0.075, ['#7FA04E', '#E0A33C'][i % 2], 0.4 + Math.cos(i) * 0.12, 1.12, -3.1 + Math.sin(i) * 0.12, 10); // fruit
-  tube(g, 0.22, 0.22, 0.02, PAPER, 1.4, 1.01, -3.1); for (let i = 0; i < 5; i++) ball(g, 0.07, '#C68A45', 1.4 + Math.cos(i * 1.3) * 0.12, 1.06, -3.1 + Math.sin(i * 1.3) * 0.12, 10);
+  tube(g, 0.22, 0.22, 0.02, PAPER, 1.4, 1.01, -3.1); for (let i = 0; i < 3; i++) prop('croissant', 1.4, -3.19 + i * 0.09, 0.1, 1.0);
   box(g, 0.75, 1.85, 0.7, '#DDE2EC', 2.75, 0.925, -3.1); box(g, 0.03, 0.6, 0.04, INK, 2.47, 1.2, -2.73); box(g, 0.75, 0.015, 0.71, GREY, 2.75, 0.75, -3.095);
   [[-2.9, 0.5, 0.3], [0, 1.5, 1.2], [2.9, 0.4, 0.8]].forEach(([x, z, a0]) => {
     tube(g, 0.62, 0.62, 0.04, PAPER, x, 0.74, z, 36); tube(g, 0.04, 0.04, 0.72, INK, x, 0.36, z); tube(g, 0.32, 0.34, 0.03, INK, x, 0.02, z, 28);
@@ -168,7 +171,7 @@ export function cafeteria(g, add) {
 }
 
 export function games(g, add) {
-  const { block, seat, stand } = add;
+  const { block, seat, stand, prop } = add;
   box(g, 6.8, 2.1, 0.12, DEEP, 0, 1.05, -3.6); block(-3.4, -3.7, 3.4, -3.5);
   const f = group(g, -2.3, 0.7); // foosball
   box(f, 1.5, 0.3, 0.82, DARKWOOD, 0, 0.78, 0); box(f, 1.38, 0.02, 0.7, '#4F8A4C', 0, 0.935, 0); box(f, 0.02, 0.005, 0.7, PAPER, 0, 0.948, 0);
@@ -197,13 +200,14 @@ export function games(g, add) {
   seat(3.62, 0.12, -Math.PI / 2, 2.95, 0.12); seat(3.62, 0.88, -Math.PI / 2, 2.95, 0.88);
   sofa(g, 1.1, 2.9, Math.PI, 3, DEEP); block(-0.2, 2.5, 2.4, 3.35);
   for (const x of [0.35, 1.1, 1.85]) seat(x, 2.77, Math.PI, x, 2.05);
-  tube(g, 0.45, 0.45, 0.04, WOOD, 1.6, 0.4, 0.75, 30); for (let i = 0; i < 3; i++) tube(g, 0.025, 0.025, 0.4, INK, 1.6 + Math.cos(i * 2.1) * 0.28, 0.2, 0.75 + Math.sin(i * 2.1) * 0.28, 8); block(1.2, 0.35, 2, 1.15);
+  prop('coffee-table', 1.6, 0.75, 0, 0.01, 0.8); block(1.1, 0.25, 2.1, 1.25); prop('desk-plant', 1.6, 0.75, 0, 0.4);
+  prop('stool', -0.92, -3.05); prop('stool', 3, -2.9); block(2.8, -3.2, 3.3, -2.7);
   const rug = tube(g, 1.5, 1.5, 0.02, SOFT, 1.7, 0.02, 0.9, 48); rug.castShadow = false;
   plant(g, 4, -3); plant(g, 4, 2.9, 0.9); plant(g, -4, -3); block(3.7, -3.3, 4.3, -2.7); block(-4.3, -3.3, -3.7, -2.7); block(3.7, 2.6, 4.3, 3.2);
 }
 
 export function managerOffice(g, name, add) {
-  const { block } = add, z = -3.6;
+  const { block, prop } = add, z = -3.6;
   box(g, 7.6, 2.7, 0.12, INK, 0, 1.35, z); block(-3.8, -3.7, 3.8, -3.5);
   for (const e of [-1, 1]) { box(g, 0.1, 1, 5, PAPER, e * 3.75, 0.5, -1.05); box(g, 0.14, 0.05, 5, WOOD, e * 3.75, 1.02, -1.05); block(e * 3.75 - 0.05, -3.6, e * 3.75 + 0.05, 1.45); }
   picture(g, canvasTexture(1280, 256, (c) => { c.fillStyle = PAPER; c.font = `700 170px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = 'rtl'; c.fillText(name, 640, 134); }), 4.4, 0.88, 0, 2.02, z + 0.07);
@@ -215,5 +219,6 @@ export function managerOffice(g, name, add) {
   tube(g, 0.1, 0.13, 0.03, INK, 1.05, 0.845, -0.7); tube(g, 0.012, 0.012, 0.4, INK, 1.05, 1.05, -0.7, 8); tube(g, 0.07, 0.15, 0.16, BLUE, 1.05, 1.3, -0.7);
   box(g, 0.34, 0.04, 0.25, SOFT, 0.35, 0.85, -0.5).rotation.y = 0.2;
   for (const e of [-1, 1]) { add.chair(e * 0.75, 0.95, Math.PI + e * 0.25); block(e * 0.75 - 0.25, 0.7, e * 0.75 + 0.25, 1.2); }
-  shelf(g, -2.9, -3.3, 0, books([PAPER, SOFT, BLUE])); block(-3.7, -3.5, -2.1, -3.1); plant(g, 3.2, -3, 1.2); block(2.9, -3.3, 3.5, -2.7); plant(g, 3.2, 1.1, 0.9);
+  prop('desk-plant', -1.25, -0.4, 0, 0.82);
+  bookcase(g, prop, -2.9, -3.25, 0, [PAPER, SOFT, BLUE]); block(-3.7, -3.5, -2.1, -3.1); plant(g, 3.2, -3, 1.2); block(2.9, -3.3, 3.5, -2.7); plant(g, 3.2, 1.1, 0.9);
 }
