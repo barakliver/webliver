@@ -10,5 +10,5 @@ node -e '
 const fs = require("fs"), read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const main = read("office.config.json"), more = fs.existsSync("rooms.local.json") ? read("rooms.local.json") : [];
 const rooms = [...main.rooms, ...(more.rooms || more)].map(({ match, ...r }) => ({ ...r, people: r.people.map(({ tasks, ...p }) => p) }));
-fs.writeFileSync(process.argv[1] + "/rooms.js", `export const MANAGER = ${JSON.stringify(main.manager)};\nexport const ROOMS = ${JSON.stringify(rooms, null, 2)};\n`);
+fs.writeFileSync(process.argv[1] + "/rooms.js", `export const MANAGER = ${JSON.stringify(main.manager)};\nexport const CHIEF = ${JSON.stringify(main.chief)};\nexport const ROOMS = ${JSON.stringify(rooms, null, 2)};\n`);
 ' "$1"

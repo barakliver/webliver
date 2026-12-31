@@ -1,9 +1,10 @@
 import { Office } from './office.js';
-import { MANAGER, ROOMS } from './rooms.js';
+import { CHIEF, MANAGER, ROOMS } from './rooms.js';
 
 // A person is named everywhere by one key: room and person.
 const keyOf = (room, person) => `${room}.${person}`;
-const everyone = ROOMS.flatMap((room) => room.people.map((p) => ({ ...p, person: p.id, id: keyOf(room.id, p.id), room })));
+const TEAMS = [CHIEF, ...ROOMS];
+const everyone = TEAMS.flatMap((room) => room.people.map((p) => ({ ...p, person: p.id, id: keyOf(room.id, p.id), room })));
 const byKey = new Map(everyone.map((p) => [p.id, p]));
 
 const $ = (s) => document.querySelector(s);
@@ -41,7 +42,7 @@ const office = new Office($('#scene'), {
   onReady: () => { $('#loading').hidden = true; report({ scene: 'ok' }); draw(); },
   onError: () => { report({ scene: 'failed' }); $('#loading').textContent = 'התצוגה התלת־ממדית לא נטענה. התפריט ממשיך לעבוד.'; },
   makeAlert: (room) => {
-    const b = el('button', { className: 'alert', onclick: () => select(asking(room.id)?.to || keyOf(room.id, 'lead')) }, el('b', {}, '!'), el('span', {}, `${room.name} מחכה לך`));
+    const b = el('button', { className: 'alert', onclick: () => select(asking(room.id)?.to || keyOf(room.id, room.people[0].id)) }, el('b', {}, '!'), el('span', {}, `${room.name} מחכה לך`));
     $('main').append(b);
     return b;
   },
@@ -78,11 +79,21 @@ function taskEl(t, withName) {
 
 // White text only where it is readable.
 const dark = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2); return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2; };
+// Income appears only when a real figure was saved, never an estimate.
+function goalEl(goal) {
+  const { income, incomeMonth } = live[keyOf(CHIEF.id, CHIEF.people[0].id)] || {}, known = Number.isFinite(income);
+  const nis = (n) => `${n.toLocaleString('he-IL')} ₪`;
+  const bar = known && el('progress', { max: goal, value: Math.min(income, goal) });
+  if (bar) bar.setAttribute('aria-label', 'התקדמות ליעד');
+  return el('div', { className: 'goal' }, el('b', {}, `היעד: ${nis(goal)} בחודש`), bar,
+    el('span', {}, known ? `נכנס ב${incomeMonth || 'חודש'}: ${nis(income)}` : 'הכנסה בפועל: עוד לא הוזנה'));
+}
 function drawTeam(list) {
-  $('#teams').replaceChildren(...ROOMS.map((room) => {
+  $('#teams').replaceChildren(...TEAMS.map((room) => {
     const waiting = asking(room.id);
     const box = el('div', { className: 'team' },
       el('button', { className: 'head', onclick: () => { select(null); office.showRoom(room.id); } }, el('span', {}, el('b', {}, room.name), el('small', {}, room.subtitle))),
+      room.goal && goalEl(room.goal),
       waiting && ask(waiting.question),
       ...list.filter((p) => p.room === room).map((p) => {
         const b = el('button', { className: `person ${p.state}`, onclick: () => select(p.id) },
@@ -126,7 +137,8 @@ function draw() {
   $('#menuBtn').textContent = waits ? 'צוותים (מחכים לך)' : 'צוותים';
   $('#menuBtn').classList.toggle('red', waits > 0);
   drawTeam(list); drawCard(list);
-  office.update({ manager: MANAGER, rooms: ROOMS.map((room) => ({ ...room, waiting: asking(room.id)?.question || null, people: list.filter((p) => p.room === room).map((p) => ({ ...p, id: p.person })) })) });
+  const scene = (room) => ({ ...room, waiting: asking(room.id)?.question || null, people: list.filter((p) => p.room === room).map((p) => ({ ...p, id: p.person })) });
+  office.update({ manager: MANAGER, chief: scene(CHIEF), rooms: ROOMS.map(scene) });
 }
 
 // Technical state only, so the managing session can see why a message did not arrive.

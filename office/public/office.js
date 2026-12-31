@@ -12,6 +12,8 @@ const HALF_X = 14.4, HALF_Z = 12.75;
 const DESKS = [[-2.9, -1.35], [0.2, -1.35], [-2.9, 1.7], [0.2, 1.7]]; // lead, developer, tester, special role
 const DESK_TURN = 1.35;
 const DOOR = [2.1, 3.3];
+// The chief works beside the owner's desk and stands in the same office when free.
+const CHIEF_DESK = [-2.9, 0.5], CHIEF_REST = { x: 2.1, z: 0.55, yaw: -0.15, pose: 'idle' };
 
 const VIEWS = {
   all: { offset: [3.5, 26, 24] },
@@ -163,16 +165,19 @@ export class Office {
     sign(g, room.name, room.subtitle, 3.2, -2.2, H + 0.45, z - 0.05);
     THEMES[room.theme]?.(g, z + 0.03, block, area.prop);
 
-    room.people.forEach((p, n) => {
-      const [x, dz] = DESKS[n % DESKS.length], st = group(g, x, dz, DESK_TURN);
-      st.updateWorldMatrix(true, false);
-      const at = (a, b) => { const v = st.localToWorld(new T.Vector3(a, 0, b)); return { x: v.x, z: v.z }; };
-      const screen = monitor(st), d = at(0, 0), c = at(0, 0.72), s = at(0, 0.62);
-      this.places.desk.push([d.x, d.z, DESK_TURN]); this.places.chair.push([c.x, c.z, DESK_TURN + Math.PI]);
-      if (!n) this.#onDesk(st);
-      this.nav.block(d.x - 0.45, d.z - 0.85, d.x + 0.45, d.z + 0.85); this.nav.block(c.x - 0.2, c.z - 0.2, c.x + 0.2, c.z + 0.2);
-      this.desks.push({ room, person: p, station: st, screen, seat: { ...s, yaw: DESK_TURN + Math.PI, pose: 'sit', aside: at(0, 1.35) } });
-    });
+    room.people.forEach((p, n) => this.#station(g, room, p, ...DESKS[n % DESKS.length], !n));
+  }
+
+  // One person's desk, chair and screen. `rest` is their own place when free; without it they go to a shared one.
+  #station(g, room, person, x, z, plant, rest) {
+    const st = group(g, x, z, DESK_TURN);
+    st.updateWorldMatrix(true, false);
+    const at = (a, b) => { const v = st.localToWorld(new T.Vector3(a, 0, b)); return { x: v.x, z: v.z }; };
+    const screen = monitor(st), d = at(0, 0), c = at(0, 0.72), s = at(0, 0.62);
+    this.places.desk.push([d.x, d.z, DESK_TURN]); this.places.chair.push([c.x, c.z, DESK_TURN + Math.PI]);
+    if (plant) this.#onDesk(st);
+    this.nav.block(d.x - 0.45, d.z - 0.85, d.x + 0.45, d.z + 0.85); this.nav.block(c.x - 0.2, c.z - 0.2, c.x + 0.2, c.z + 0.2);
+    this.desks.push({ room, person, station: st, screen, rest, seat: { ...s, yaw: DESK_TURN + Math.PI, pose: 'sit', aside: at(0, 1.35) } });
   }
 
   // The team lead's desk has a small plant.
@@ -203,6 +208,7 @@ export class Office {
     cafeteria(cafe.g, cafe); sign(cafe.g, 'קפיטריה', '', 2.6, 0, 2.45, -3.6);
     games(play.g, play); sign(play.g, 'חדר משחקים', '', 2.6, 0, 2.45, -3.6);
     managerOffice(boss.g, state.manager, boss);
+    if (state.chief) this.#station(boss.g, state.chief, state.chief.people[0], ...CHIEF_DESK, false, CHIEF_REST);
     bake(this.root);
 
     const size = { desk: [0.85, 0.94, 0.85], chair: [1.08, 1.08, 1.08] };
@@ -210,7 +216,7 @@ export class Office {
       this.#copies((await load.loadAsync(`assets/furniture/${name}.glb`)).scene, places, size[name] || [1, 1, 1])));
 
     const rest = { cafeteria: [...this.spots.cafeteria], games: [...this.spots.games] };
-    const chosen = this.desks.map((d, i) => ({ ...d, rest: (rest[i % 2 ? 'games' : 'cafeteria'].shift() || rest.cafeteria.shift() || rest.games.shift()) }));
+    const chosen = this.desks.map((d, i) => ({ ...d, rest: d.rest || (rest[i % 2 ? 'games' : 'cafeteria'].shift() || rest.cafeteria.shift() || rest.games.shift()) }));
     const motion = Object.fromEntries(await Promise.all(['f', 'm'].map(async (k) => [k, (await load.loadAsync(`assets/people/motion-${k}.glb`)).animations])));
     const avatars = await Promise.all(chosen.map((d) => once(d.person.avatar, load)));
     chosen.forEach((d, i) => {
@@ -238,7 +244,7 @@ export class Office {
       .then(() => { this.ready = true; this.hooks.onReady(); })
       .catch((e) => { console.error(e); this.hooks.onError(); });
     if (!this.ready) return;
-    for (const r of state.rooms) {
+    for (const r of state.chief ? [...state.rooms, state.chief] : state.rooms) {
       for (const p of r.people) this.workers.get(`${r.id}/${p.id}`)?.setState(p.state);
       if (r.waiting && !this.alerts.has(r.id) && this.areas.has(r.id)) this.alerts.set(r.id, this.hooks.makeAlert(r));
       if (!r.waiting && this.alerts.has(r.id)) { this.alerts.get(r.id).remove(); this.alerts.delete(r.id); }
