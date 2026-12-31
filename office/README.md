@@ -36,7 +36,7 @@ The button at the bottom of the menu adds two entries to `~/.claude/settings.jso
 
 ## Cloud page
 
-`cloud/` holds the same office as a private Claude artifact. The page keeps tasks in its own private database and sends each one to the Claude session that manages the office. Nothing runs on a computer. `sh cloud/build.sh <folder>` collects the files to upload.
+`cloud/` holds the same office as a private Claude artifact. The page keeps tasks in its own private database and sends each one to the Claude session that manages the office. The owner writes only to the chief (`chief` in `office.config.json`), who hands tasks to the teams (`parent` on a task). Nothing runs on a computer. `sh cloud/build.sh <folder>` collects the files to upload.
 
 - `tasks/<id>`: `to (room.person), text, status (sent, working, waiting, answered, done, failed), at, doneAt, question, answer, result, thread`.
 - `people/<room>.<person>`: `state (working, idle), title, since, at`. The managing session writes these.

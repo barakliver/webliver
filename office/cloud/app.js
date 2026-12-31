@@ -5,6 +5,8 @@ import { CHIEF, MANAGER, ROOMS } from './rooms.js';
 const keyOf = (room, person) => `${room}.${person}`;
 const TEAMS = [CHIEF, ...ROOMS];
 const everyone = TEAMS.flatMap((room) => room.people.map((p) => ({ ...p, person: p.id, id: keyOf(room.id, p.id), room })));
+// The owner writes to the chief only; the chief hands work to everyone else.
+const BOSS = keyOf(CHIEF.id, CHIEF.people[0].id), boss = CHIEF.people[0];
 const byKey = new Map(everyone.map((p) => [p.id, p]));
 
 const $ = (s) => document.querySelector(s);
@@ -15,7 +17,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const say = (p, f, m) => (p.gender === 'm' ? m : f);
-const STATE = { working: ['עובדת', 'עובד'], waiting: ['מחכה לך', 'מחכה לך'], idle: ['פנויה', 'פנוי'] };
+const STATE = { working: ['עובדת', 'עובד'], waiting: ['מחכה לך', 'מחכה לך'], idle: ['פנויה', 'פנוי'], dancing: ['רוקדת', 'רוקד'] };
 const STATUS = { sent: 'נשלחה, מחכה להתחלה', working: 'בעבודה', waiting: 'מחכה לתשובה שלך', answered: 'התשובה נשלחה', done: 'הסתיימה', failed: 'לא הושלמה' };
 const OPEN = ['sent', 'working', 'waiting', 'answered'];
 const QUIET = 30 * 60e3; // after this long without an update, say so
@@ -53,7 +55,7 @@ const questionFor = (id) => tasks.find((t) => t.status === 'waiting' && t.questi
 function people() {
   return everyone.map((p) => {
     const l = live[p.id] || {}, q = questionFor(p.id);
-    const state = q ? 'waiting' : l.state === 'working' ? 'working' : 'idle';
+    const state = q ? 'waiting' : l.danceUntil > Date.now() ? 'dancing' : l.state === 'working' ? 'working' : 'idle';
     return { ...p, state, question: q?.question, title: state === 'working' ? l.title : null, since: state === 'working' ? l.since : null, at: l.at };
   });
 }
@@ -70,18 +72,24 @@ function note(text, bad) { const n = $('#note'); n.textContent = text; n.hidden 
 // Only plain https links become links.
 const rich = (text) => String(text).split(/(https:\/\/[^\s<>"')\]]+)/).map((s, i) => (i % 2 ? el('a', { href: s, target: '_blank', rel: 'noopener', dir: 'ltr' }, s) : s));
 const ask = (q) => el('p', { className: 'ask' }, 'מחכה לתשובה שלך', el('span', {}, String(q)));
+// Who is working on it, each name opening that person's card.
+function crewEl(list) {
+  return list.length > 0 && el('ul', { className: 'crew' }, ...list.map((t) => el('li', {},
+    el('button', { type: 'button', onclick: () => select(t.to) }, el('b', {}, byKey.get(t.to)?.name || ''), ` · ${STATUS[t.status] || ''}`, el('br'), String(t.text ?? '')))));
+}
 function taskEl(t, withName) {
   const who = byKey.get(t.to)?.name;
   return el('article', { className: 'task' }, el('b', {}, String(t.text ?? '')),
     el('p', { className: 'sub' }, `${withName && who ? `${who} · ` : ''}${STATUS[t.status] || ''} · ${ago(t.doneAt || t.at)}`),
-    t.result && el('p', { className: 'result' }, ...rich(t.result)));
+    t.result && el('p', { className: 'result' }, ...rich(t.result)),
+    crewEl(tasks.filter((x) => x.parent === t.id)));
 }
 
 // White text only where it is readable.
 const dark = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2); return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2; };
 // Income appears only when a real figure was saved, never an estimate.
 function goalEl(goal) {
-  const { income, incomeMonth } = live[keyOf(CHIEF.id, CHIEF.people[0].id)] || {}, known = Number.isFinite(income);
+  const { income, incomeMonth } = live[BOSS] || {}, known = Number.isFinite(income);
   const nis = (n) => `${n.toLocaleString('he-IL')} ₪`;
   const bar = known && el('progress', { max: goal, value: Math.min(income, goal) });
   if (bar) bar.setAttribute('aria-label', 'התקדמות ליעד');
@@ -106,7 +114,7 @@ function drawTeam(list) {
     return box;
   }));
   $('#tasks').replaceChildren(...(tasks.length ? tasks.slice(0, 20).map((t) => taskEl(t, true))
-    : [el('p', { className: 'sub' }, dbError || (loaded ? 'עוד אין משימות. לחץ על עובד וכתוב לו מה לעשות.' : 'טוען משימות…'))]));
+    : [el('p', { className: 'sub' }, dbError || (loaded ? `עוד אין משימות. כתוב ל${boss.name} מה לעשות.` : 'טוען משימות…'))]));
 }
 
 function drawCard(list) {
@@ -122,12 +130,13 @@ function drawCard(list) {
     el('header', {}, el('div', {}, el('h2', {}, p.name), el('p', { className: 'sub' }, `${p.role} · ${p.room.name}`)), close),
     p.question ? ask(p.question) : el('p', {}, p.title || say(p, ...STATE[p.state]), p.since && ' · ', p.since && clockEl(p.since)),
     ...(p.state === 'working' && p.at && Date.now() - p.at > QUIET ? [el('p', { className: 'sub' }, `אין עדכון חדש. העדכון האחרון: ${ago(p.at)}`)] : []));
+  $('#give').hidden = p.id !== BOSS && !p.question;
   $('#giveLabel').textContent = p.question ? 'התשובה שלך' : `משימה ל${p.name}`;
   $('#text').placeholder = p.question ? '' : 'מה לעשות?';
   $('#go').textContent = sending ? 'שולח…' : p.question ? 'שליחת תשובה' : 'שליחת משימה';
   $('#go').disabled = sending;
   const mine = tasks.filter((t) => t.to === p.id).slice(0, 8);
-  $('#more').replaceChildren(el('h3', {}, 'משימות אחרונות'), ...(mine.length ? mine.map((t) => taskEl(t)) : [el('p', { className: 'sub' }, 'עוד אין')]),
+  $('#more').replaceChildren(...($('#give').hidden ? [el('button', { className: 'btn', id: 'ask', onclick: () => select(BOSS) }, `לכתוב ל${boss.name}`)] : []), el('h3', {}, 'משימות אחרונות'), ...(mine.length ? mine.map((t) => taskEl(t)) : [el('p', { className: 'sub' }, 'עוד אין')]),
     el('h3', {}, 'הגדרת תפקיד'), el('p', {}, p.about));
 }
 
@@ -187,10 +196,15 @@ $('#give').onsubmit = async (e) => {
   else if (ok) note(SAVED, true);
   else note('לא נשלח. הטקסט נשאר כאן, אפשר לנסות שוב.', true);
 };
+$('#chiefBtn').textContent = `לכתוב ל${boss.name}`;
+$('#chiefBtn').onclick = () => select(BOSS);
 $('#allBtn').onclick = () => { select(null); office.showAll(); };
 $('#menuBtn').onclick = () => openMenu(!$('#menu').classList.contains('open'));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { openMenu(false); select(null); } });
 setInterval(() => document.querySelectorAll('[data-since]').forEach((n) => { n.textContent = clock(+n.dataset.since); }), 1000);
+// Back to normal when a dance is over.
+let dancing = 0;
+setInterval(() => { const n = Object.values(live).filter((l) => l.danceUntil > Date.now()).length; if (n !== dancing) { dancing = n; draw(); } }, 2000);
 setInterval(() => { if (!document.hidden && selected) checkReach(); }, 30e3);
 
 // A new version reloads the page: keep unsent text and the open card.
@@ -206,7 +220,7 @@ window.claude?.use('db').then((d) => {
   db = d; report();
   if (!db) return fail();
   const got = () => { loaded = true; dbError = ''; clearTimeout(slow); draw(); };
-  db.collection('tasks').orderBy('at', 'desc').limit(40).onSnapshot((s) => { tasks = s.docs.map((x) => ({ ...x.data(), id: x.id })); got(); }, fail);
+  db.collection('tasks').orderBy('at', 'desc').limit(150).onSnapshot((s) => { tasks = s.docs.map((x) => ({ ...x.data(), id: x.id })); got(); }, fail);
   db.collection('people').onSnapshot((s) => { live = Object.fromEntries(s.docs.map((x) => [x.id, x.data()])); draw(); }, fail);
 });
 window.claude?.use('comments').then((c) => { comments = c; report(); checkReach(); });

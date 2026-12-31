@@ -16,3 +16,5 @@ textarea{width:100%;font:inherit;color:inherit;background:#fff;border:1px solid 
 .goal{display:grid;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line)}
 .goal span{color:var(--muted);font-size:14px}
 .goal progress{width:100%;height:10px;accent-color:var(--deep)}
+#ask{margin-top:14px;width:100%}#give[hidden]{display:none}
+#card .crew{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}.crew button{width:100%;min-height:44px;padding:8px 10px;text-align:start;background:#EEF1F9;border:0;border-radius:8px}.crew b{display:inline!important}

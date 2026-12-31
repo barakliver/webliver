@@ -13,6 +13,7 @@ const DESKS = [[-2.9, -1.35], [0.2, -1.35], [-2.9, 1.7], [0.2, 1.7]]; // lead, d
 const DESK_TURN = 1.35;
 const DOOR = [2.1, 3.3];
 // The chief works beside the owner's desk and stands in the same office when free.
+const DESK_TOP = 0.76;
 const CHIEF_DESK = [-2.9, 0.5], CHIEF_REST = { x: 2.1, z: 0.55, yaw: -0.15, pose: 'idle' };
 
 const VIEWS = {
@@ -177,7 +178,9 @@ export class Office {
     this.places.desk.push([d.x, d.z, DESK_TURN]); this.places.chair.push([c.x, c.z, DESK_TURN + Math.PI]);
     if (plant) this.#onDesk(st);
     this.nav.block(d.x - 0.45, d.z - 0.85, d.x + 0.45, d.z + 0.85); this.nav.block(c.x - 0.2, c.z - 0.2, c.x + 0.2, c.z + 0.2);
-    this.desks.push({ room, person, station: st, screen, rest, seat: { ...s, yaw: DESK_TURN + Math.PI, pose: 'sit', aside: at(0, 1.35) } });
+    this.desks.push({ room, person, station: st, screen, rest, seat: { ...s, yaw: DESK_TURN + Math.PI, pose: 'sit', aside: at(0, 1.35) },
+      // Up on the desk by way of the chair, facing the room.
+      stage: { ...at(0, 0.1), y: DESK_TOP, yaw: DESK_TURN, pose: 'idle', aside: at(0, 1.35), via: { ...at(0, 0.72), y: 0.5 } } });
   }
 
   // The team lead's desk has a small plant.

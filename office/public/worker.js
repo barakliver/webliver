@@ -16,10 +16,10 @@ function turn(bone, worldRot) {
 const angleFrom = (a, b, c) => Math.acos(T.MathUtils.clamp((a * a + b * b - c * c) / (2 * a * b), -1, 1));
 
 export class Worker {
-  constructor({ id, room, name, gender, gltf, motion, station, screen, seat, rest, nav }) {
-    Object.assign(this, { id, room, station, screen, seat, rest, nav, speed: SPEED[gender] || SPEED.f, state: null, t: Math.random() * 20, typing: 0 });
+  constructor({ id, room, name, gender, gltf, motion, station, screen, seat, rest, stage, nav }) {
+    Object.assign(this, { id, room, station, screen, seat, rest, stage, nav, speed: SPEED[gender] || SPEED.f, state: null, t: Math.random() * 20, typing: 0, dance: 0 });
     this.root = new T.Group();
-    const model = clone(gltf.scene);
+    const model = this.model = clone(gltf.scene);
     model.scale.setScalar(0.01);
     model.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
     this.root.add(model);
@@ -59,7 +59,7 @@ export class Worker {
     if (state === this.state) return;
     const first = this.state === null;
     this.state = state;
-    const goal = state === 'idle' ? this.rest : this.seat;
+    const goal = state === 'idle' ? this.rest : state === 'dancing' ? this.stage : this.seat;
     if (first) this.#arrive(goal, true);
     else if (goal !== this.goal) this.path = this.#route(goal);
     this.goal = goal;
@@ -68,15 +68,15 @@ export class Worker {
   #arrive(spot, instant) {
     this.path = null; this.at = spot; this.pose = spot.pose; this.yaw = spot.yaw;
     if (!instant) return;
-    this.root.position.set(spot.x, 0.02, spot.z); this.root.rotation.y = spot.yaw;
+    this.root.position.set(spot.x, spot.y || 0.02, spot.z); this.root.rotation.y = spot.yaw;
     for (const [n, a] of Object.entries(this.clips)) a.setEffectiveWeight(n === this.pose ? 1 : 0);
   }
   // Step away from the chair, walk around the furniture, step up to the new place.
   #route(goal) {
-    const from = this.at?.aside || this.root.position, to = goal.aside || goal;
+    const down = this.at?.via, from = this.at?.aside || this.root.position, to = goal.aside || goal;
     const way = this.nav.path(from, to) || [];
     this.at = null;
-    return [from, ...way.slice(1, -1), to, goal].map((p) => new T.Vector3(p.x, 0.02, p.z));
+    return [down, from, ...way.slice(1, -1), to, goal.via, goal].filter(Boolean).map((p) => new T.Vector3(p.x, p === this.root.position ? p.y : p.y || 0.02, p.z));
   }
 
   #walk(dt) {
@@ -87,7 +87,7 @@ export class Worker {
       const d = v().subVectors(this.path[0], this.root.position), left = d.length();
       if (left > step) {
         this.root.position.addScaledVector(d.normalize(), step);
-        this.yaw = Math.atan2(d.x, d.z);
+        if (Math.hypot(d.x, d.z) > 0.01) this.yaw = Math.atan2(d.x, d.z);
         return;
       }
       this.root.position.copy(this.path.shift()); step -= left;
@@ -109,7 +109,27 @@ export class Worker {
     this.typing += (type - this.typing) * (1 - Math.exp(-dt * 4));
     if (this.typing > 0.01) { this.root.updateMatrixWorld(true); this.arms.forEach((a) => this.#type(a)); }
     if (type) this.#drawScreen();
+    this.dance += ((this.state === 'dancing' && !this.path ? 1 : 0) - this.dance) * k;
+    if (this.dance > 0.01) this.#dance();
     this.label.position.y += ((this.pose === 'sit' ? 1.52 : 2.02) - this.label.position.y) * k;
+  }
+
+  // No dance clip either: hands up, hips swinging, a small bounce on every beat.
+  #dance() {
+    const beat = this.t * Math.PI * 2, w = this.dance, swing = Math.sin(beat);
+    this.model.position.y = Math.abs(swing) * 0.05 * w;
+    this.model.rotation.set(0, Math.sin(beat / 4) * 0.7 * w, swing * 0.07 * w);
+    this.root.updateMatrixWorld(true);
+    const S = v(), E = v(), H = v(), q = new T.Quaternion();
+    for (const arm of this.arms) {
+      const saved = [arm.upper, arm.fore].map((b) => b.quaternion.clone()), pump = Math.sin(beat + arm.side * 0.9) * 0.3;
+      const aim = (bone, from, to, x, y) => turn(bone, q.setFromUnitVectors(v().subVectors(to, from).normalize(), new T.Vector3(x, y, 0.25).transformDirection(this.model.matrixWorld)));
+      arm.upper.getWorldPosition(S); arm.fore.getWorldPosition(E);
+      aim(arm.upper, S, E, -arm.side * 0.9, 0.55 + pump);
+      arm.fore.getWorldPosition(E); arm.hand.getWorldPosition(H);
+      aim(arm.fore, E, H, -arm.side * 0.15 + swing * 0.45, 1);
+      [arm.upper, arm.fore].forEach((b, i) => { const solved = b.quaternion.clone(); b.quaternion.copy(saved[i]).slerp(solved, w); });
+    }
   }
 
   // Rocketbox has no typing clip, so the arms are solved onto the keyboard.
