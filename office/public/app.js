@@ -7,7 +7,14 @@ const el = (tag, props = {}, ...kids) => {
   n.append(...kids.filter((k) => k != null));
   return n;
 };
-const STATE = { working: 'עובדת', waiting: 'מחכה לך', idle: 'פנויה' };
+// Feminine and masculine forms.
+const STATE = { working: ['עובדת', 'עובד'], waiting: ['מחכה לך', 'מחכה לך'], idle: ['פנויה', 'פנוי'] };
+const ACTION = {
+  edit: ['עורכת קבצים', 'עורך קבצים'], read: ['קוראת קבצים', 'קורא קבצים'], run: ['מריצה פקודה', 'מריץ פקודה'],
+  delegate: ['מחלקת משימה לצוות', 'מחלק משימה לצוות'], web: ['מחפשת ברשת', 'מחפש ברשת'], plan: ['מסדרת משימות', 'מסדר משימות'],
+  skill: ['מפעילה סקיל', 'מפעיל סקיל'], tool: ['עובדת עם כלי מחובר', 'עובד עם כלי מחובר'], think: ['חושבת', 'חושב'], work: ['עובדת', 'עובד'],
+};
+const say = (p, pair) => pair[p.gender === 'm' ? 1 : 0];
 const num = new Intl.NumberFormat('he-IL');
 const ago = (t) => {
   if (!t) return 'אין';
@@ -27,11 +34,15 @@ let state = null, skew = 0, selected = null, drawn = '';
 const serverNow = () => Date.now() + skew;
 
 const office = new Office($('#scene'), {
-  onRoom: (id) => { office.focusRoom(id); },
+  onRoom: (id) => { select(null); office.showRoom(id); },
   onPerson: (room, person) => select(room, person),
   onReady: () => { $('#loading').hidden = true; if (state) office.update(state); },
   onError: () => { $('#loading').textContent = 'התצוגה התלת־ממדית לא נטענה. התפריט ממשיך לעבוד.'; },
-  alert: $('#alert'),
+  makeAlert: (room) => {
+    const b = el('button', { className: 'alert', onclick: () => select(room.id, 'lead') }, el('b', {}, '!'), el('span', {}, `${room.name} מחכה לך`));
+    $('main').append(b);
+    return b;
+  },
 });
 
 function openMenu(open) {
@@ -40,7 +51,7 @@ function openMenu(open) {
 }
 function select(room, person) {
   selected = room ? { room, person } : null;
-  if (room) office.focusRoom(room);
+  if (room) office.showPerson(room, person);
   openMenu(false);
   draw(true);
 }
@@ -48,39 +59,69 @@ function select(room, person) {
 const clockEl = (since) => { const n = el('span', { className: 'clock' }, clock(since)); n.dataset.since = since; return n; };
 const ask = (q) => el('p', { className: 'ask' }, 'מחכה לתשובה שלך', el('span', {}, q));
 
+// White text only where it is readable.
+const dark = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2); return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2; };
+
 function drawTeams() {
   $('#teams').replaceChildren(...state.rooms.map((r) => {
-    const head = el('button', { className: 'head', onclick: () => { office.focusRoom(r.id); openMenu(false); } }, el('span', {}, el('b', {}, r.name), el('small', {}, r.subtitle)));
+    const head = el('button', { className: 'head', onclick: () => { select(null); office.showRoom(r.id); } }, el('span', {}, el('b', {}, r.name), el('small', {}, r.subtitle)));
     const box = el('div', { className: 'team' }, head, r.waiting && ask(r.waiting),
       ...r.people.map((p) => {
         const b = el('button', { className: `person ${p.state}`, onclick: () => select(r.id, p.id) },
           el('span', { className: 'dot' }), el('b', {}, p.name),
           p.since ? clockEl(p.since) : el('span', {}),
-          el('span', { className: 'meta' }, `${p.role} · ${r.connected ? STATE[p.state] : 'אין יומן מחובר'}`));
+          el('span', { className: 'meta' }, `${p.role} · ${r.connected ? say(p, STATE[p.state]) : 'אין יומן מחובר'}`));
         b.setAttribute('aria-current', selected?.person === p.id && selected.room === r.id);
         return b;
       }));
     box.style.setProperty('--c', r.color);
+    box.style.setProperty('--t', dark(r.color) ? '#fff' : '#1E2A44');
     return box;
   }));
 }
 
-function drawLoose() {
-  const box = $('#loose'), list = state.unassigned, room = state.rooms[0];
-  box.hidden = !list.length;
-  box.querySelector('summary').textContent = `תיקיות בלי חדר (${list.length})`;
-  if (!room.connected && !box.dataset.seen) { box.open = true; box.dataset.seen = 1; }
-  box.querySelector('ul').replaceChildren(...list.map((f) => {
-    const name = el('span', { title: f.cwd, dir: 'auto' }, f.name);
-    const b = el('button', {}, `ל־${room.name}`);
-    b.setAttribute('aria-label', `לשייך את ${f.name} לחדר ${room.name}`);
-    b.onclick = async () => {
-      b.disabled = true;
-      const res = await fetch('/api/assign', { method: 'POST', body: JSON.stringify({ cwd: f.cwd, room: room.id }) }).catch(() => null);
-      if (res?.ok) poll(); else { b.disabled = false; b.textContent = 'לא נשמר, נסה שוב'; }
+function drawFolders() {
+  const box = $('#folders'), loose = state.folders.filter((f) => !f.room).length;
+  box.hidden = !state.folders.length;
+  box.querySelector('summary').textContent = loose ? `תיקיות (${loose} בלי חדר)` : 'תיקיות';
+  if (!state.rooms.some((r) => r.connected) && !box.dataset.seen) { box.open = true; box.dataset.seen = 1; }
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return; // do not close an open list
+  box.querySelector('ul').replaceChildren(...state.folders.map((f) => {
+    const pick = el('select', {}, el('option', { value: '' }, 'בלי חדר'), ...state.rooms.map((r) => el('option', { value: r.id }, r.name)));
+    pick.value = f.room || '';
+    pick.setAttribute('aria-label', `חדר עבור ${f.name}`);
+    pick.onchange = async () => {
+      const ok = await send('/api/assign', { cwd: f.cwd, room: pick.value || null });
+      pick.blur();
+      if (ok) poll(); else pick.value = f.room || '';
     };
-    return el('li', {}, name, b);
+    return el('li', {}, el('span', { title: f.cwd, dir: 'ltr' }, f.name), pick);
   }));
+}
+
+const send = (url, body) => fetch(url, { method: 'POST', body: JSON.stringify(body ?? {}) }).then((r) => r.ok, () => false);
+const when = (t) => new Date(t).toLocaleString('he-IL', { ...(t - serverNow() > 20 * 3600e3 ? { weekday: 'long' } : {}), hour: '2-digit', minute: '2-digit' });
+
+// Shown only with real numbers from Claude Code.
+function drawUsage() {
+  const box = $('#usage'), u = state.usage;
+  box.hidden = !u;
+  if (!u) return;
+  box.title = `עודכן ${ago(u.at)}`;
+  box.replaceChildren(...[['5 שעות', u.five], ['שבוע', u.week]].filter(([, w]) => w).map(([name, w]) => {
+    const used = Math.round(w.used);
+    const m = el('meter', { min: 0, max: 100, high: 80, value: used });
+    m.setAttribute('aria-label', `ניצול ${name}`);
+    return el('div', {}, el('span', {}, el('b', {}, `${name}: ${used}%`), ` מתחדש ${when(w.resets)}`), m);
+  }));
+}
+
+function drawLink() {
+  const l = state.link || {}, on = l.usage || l.prompts;
+  $('#link').textContent = on ? 'ניתוק מ־Claude Code' : 'חיבור מד ניצול ובקשות אישור';
+  $('#linkOn').hidden = on; $('#linkOff').hidden = !on;
+  $('#linkOther').hidden = !l.otherStatusLine;
+  $('#linkGo').textContent = on ? 'לנתק' : 'לחבר';
 }
 
 function drawCard() {
@@ -94,21 +135,21 @@ function drawCard() {
   close.setAttribute('aria-label', 'סגירת הכרטיס');
   const row = (k, v) => [el('dt', {}, k), el('dd', {}, v)];
   const list = (items) => el('ul', {}, ...items.map((t) => el('li', {}, t)));
-  const now = !room.connected ? 'עוד לא מחובר יומן לחדר הזה' : p.state === 'working' ? p.action || 'עובדת' : STATE[p.state];
+  const now = !room.connected ? 'עוד לא מחובר יומן לחדר הזה' : p.state === 'working' ? say(p, ACTION[p.action] || STATE.working) : say(p, STATE[p.state]);
   card.replaceChildren(
     el('header', {}, el('div', {}, el('h2', {}, p.name), el('p', { className: 'sub' }, `${p.role} · ${room.name}`)), close),
     ...[
       p.question && ask(p.question),
-      el('h3', {}, 'עכשיו'), el('p', {}, now), p.title && el('p', { className: 'sub' }, p.title),
+      el('h3', {}, 'עכשיו'), el('p', {}, now), p.title && el('p', { className: 'sub' }, p.title), p.parallel > 1 && el('p', { className: 'sub' }, `${p.parallel} משימות במקביל`),
       el('dl', {},
-        ...row('זמן עבודה', p.since ? clockEl(p.since) : 'לא עובדת כרגע'),
+        ...row('זמן עבודה', p.since ? clockEl(p.since) : `לא ${say(p, STATE.working)} כרגע`),
         ...row('פעילות אחרונה', ago(p.lastAt)),
-        ...(p.tokens ? row('טוקנים בשיחה', num.format(p.tokens.fresh)) : []),
+        ...(p.tokens ? row(p.id === 'lead' ? 'טוקנים בשיחה' : 'טוקנים לאחרונה', num.format(p.tokens.fresh)) : []),
         ...(p.tokens?.cached ? row('נקראו מהמטמון', num.format(p.tokens.cached)) : [])),
       el('h3', {}, 'משימות אחרונות'),
-      p.tasks.length ? list(p.tasks.map((t) => `${t.name}${t.done ? '' : ' (בעבודה)'}`)) : el('p', { className: 'sub' }, 'אין משימות עם שם בשיחה הזו'),
+      p.tasks.length ? list(p.tasks.map((t) => `${t.name}${t.done ? '' : ' (בעבודה)'}`)) : el('p', { className: 'sub' }, 'אין משימות עם שם'),
       el('h3', {}, 'סקילים'),
-      p.skills.length ? list(p.skills) : el('p', { className: 'sub' }, 'לא הופעלו בשיחה הזו'),
+      p.skills.length ? list(p.skills) : el('p', { className: 'sub' }, 'לא הופעלו'),
       el('h3', {}, 'הגדרת תפקיד'), el('p', {}, p.about),
     ].filter(Boolean));
 }
@@ -121,7 +162,10 @@ function draw(force) {
   drawn = key;
   const active = state.rooms.flatMap((r) => r.people).filter((p) => p.state === 'working').length;
   $('#count').textContent = state.logsMissing ? 'לא נמצאו יומני Claude Code במחשב הזה' : active === 1 ? 'עובד פעיל אחד' : active ? `${active} עובדים פעילים` : 'אין עובדים פעילים';
-  drawTeams(); drawLoose(); drawCard();
+  const waits = state.rooms.filter((r) => r.waiting).length;
+  $('#menuBtn').textContent = waits ? `צוותים (${waits} מחכים)` : 'צוותים';
+  $('#menuBtn').classList.toggle('red', waits > 0);
+  drawTeams(); drawFolders(); drawUsage(); drawLink(); drawCard();
 }
 
 // Ask for data only while the page is visible.
@@ -145,8 +189,14 @@ async function poll() {
 }
 document.addEventListener('visibilitychange', poll);
 setInterval(() => document.querySelectorAll('[data-since]').forEach((n) => { n.textContent = clock(+n.dataset.since); }), 1000);
-$('#allBtn').onclick = () => { selected = null; office.focusRoom(null); draw(true); };
+$('#allBtn').onclick = () => { select(null); office.showAll(); };
 $('#menuBtn').onclick = () => openMenu(!$('#menu').classList.contains('open'));
-$('#alert').onclick = () => { const r = state.rooms.find((x) => x.waiting); if (r) select(r.id, r.people[0].id); };
+$('#link').onclick = () => { $('#linkError').hidden = true; $('#linkDialog').showModal(); };
+$('#linkGo').onclick = async () => {
+  const on = state.link?.usage || state.link?.prompts;
+  const ok = await send(on ? '/api/disconnect' : '/api/connect');
+  $('#linkError').hidden = ok;
+  if (ok) { $('#linkDialog').close(); poll(); }
+};
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { openMenu(false); select(null); } });
 poll();

@@ -4,17 +4,18 @@
 const QUESTION_MAX = 220;
 const MAX_TASKS = 8;
 
+// What a tool means for the page. The words themselves live in the client.
 const ACTIONS = [
-  [/^(Edit|Write|NotebookEdit|MultiEdit)$/, 'עורכת קבצים'],
-  [/^(Read|Glob|Grep|LS)$/, 'קוראת קבצים'],
-  [/^(Bash|PowerShell|BashOutput)$/, 'מריצה פקודה'],
-  [/^(Agent|Task)$/, 'מחלקת משימה לצוות'],
-  [/^(WebFetch|WebSearch)$/, 'מחפשת ברשת'],
-  [/^(TodoWrite|TaskCreate|TaskUpdate)$/, 'מסדרת משימות'],
-  [/^Skill$/, 'מפעילה סקיל'],
-  [/^mcp__/, 'עובדת עם כלי מחובר'],
+  [/^(Edit|Write|NotebookEdit|MultiEdit)$/, 'edit'],
+  [/^(Read|Glob|Grep|LS)$/, 'read'],
+  [/^(Bash|PowerShell|BashOutput)$/, 'run'],
+  [/^(Agent|Task)$/, 'delegate'],
+  [/^(WebFetch|WebSearch)$/, 'web'],
+  [/^(TodoWrite|TaskCreate|TaskUpdate)$/, 'plan'],
+  [/^Skill$/, 'skill'],
+  [/^mcp__/, 'tool'],
 ];
-const actionFor = (tool) => (ACTIONS.find(([re]) => re.test(tool)) || [null, 'עובדת'])[1];
+const actionFor = (tool) => (ACTIONS.find(([re]) => re.test(tool)) || [null, 'work'])[1];
 const ASKING = new Set(['AskUserQuestion', 'ExitPlanMode']);
 
 const clip = (s, n) => {
@@ -77,7 +78,7 @@ function onUser(s, o, at) {
   s.pending.clear();
   s.state = 'working';
   s.question = null;
-  s.action = 'חושבת';
+  s.action = 'think';
 }
 
 function onToolUse(s, b) {
@@ -97,7 +98,7 @@ function onToolUse(s, b) {
   }
 }
 
-function onAssistant(s, o, at) {
+function onAssistant(s, o, at, isAgent) {
   const m = o.message || {};
   // One reply is logged as several lines that repeat its usage: keep the last.
   if (m.id && m.usage) {
@@ -110,11 +111,12 @@ function onAssistant(s, o, at) {
   const blocks = Array.isArray(m.content) ? m.content : [];
   for (const b of blocks) if (b.type === 'tool_use') onToolUse(s, b);
   if (m.stop_reason === 'end_turn' && blocks.some((b) => b.type === 'text')) {
-    finish(s, closingQuestion(textOf(blocks)));
+    finish(s, isAgent ? null : closingQuestion(textOf(blocks))); // an agent reports to the lead, not to the user
   }
 }
 
-export function applyLine(s, line) {
+// isAgent: the file is a sub-agent's own log, where every line is marked as sidechain.
+export function applyLine(s, line, isAgent = false) {
   let o;
   try { o = JSON.parse(line); } catch { return; }
   if (!o || typeof o !== 'object') return;
@@ -122,11 +124,11 @@ export function applyLine(s, line) {
   if (o.cwd) s.cwd ??= o.cwd;
   if (o.type === 'custom-title' && o.customTitle) s.title = clip(o.customTitle, 90);
   if (o.type === 'ai-title' && o.aiTitle) s.title ??= clip(o.aiTitle, 90);
-  if (o.isSidechain) return; // sub-agents are not the team lead
+  if (o.isSidechain && !isAgent) return; // sub-agents are not the team lead
   const at = Date.parse(o.timestamp) || null;
   if (at) s.lastAt = at;
   if (o.type === 'user') onUser(s, o, at);
-  else if (o.type === 'assistant') onAssistant(s, o, at);
+  else if (o.type === 'assistant') onAssistant(s, o, at, isAgent);
   else if (o.type === 'system' && o.subtype === 'turn_duration' && s.state === 'working') finish(s);
 }
 
@@ -139,6 +141,7 @@ export function summarize(s, now, touchedAt) {
   let fresh = 0, cached = 0;
   for (const u of s.usage.values()) { fresh += u.fresh; cached += u.cached; }
   return {
+    sessionId: s.sessionId,
     state,
     since: state === 'working' ? s.since : null,
     lastAt: s.lastAt,

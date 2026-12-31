@@ -1,23 +1,238 @@
 {
-  "port": 4317,
-  "manager": "ברק ליור",
-  "rooms": [
+ "port": 4317,
+ "manager": "ברק ליור",
+ "rooms": [
+  {
+   "id": "before-i-do",
+   "name": "Before I Do",
+   "subtitle": "אתר ולידים",
+   "color": "#4F6BA5",
+   "theme": "leads",
+   "logo": "assets/logo-before-i-do.png",
+   "match": [
+    "before-i-do",
+    "beforeido",
+    "before_i_do",
+    "before i do"
+   ],
+   "people": [
     {
-      "id": "before-i-do",
-      "name": "Before I Do",
-      "subtitle": "אתר ולידים",
-      "color": "#4F6BA5",
-      "logo": "assets/logo-before-i-do.png",
-      "match": ["before-i-do", "beforeido", "before_i_do", "before i do"],
-      "people": [
-        {
-          "id": "lead",
-          "name": "מאיה",
-          "role": "ראש צוות",
-          "avatar": "assets/avatar.glb",
-          "about": "מנהלת את השיחה הראשית בפרויקט: מקבלת ממך משימות, מחלקת אותן לצוות ומחזירה תשובה."
-        }
-      ]
+     "id": "lead",
+     "name": "מאיה",
+     "gender": "f",
+     "role": "ראשת צוות",
+     "avatar": "assets/avatar.glb",
+     "about": "מנהלת את השיחה הראשית בפרויקט: מקבלת ממך משימות, מחלקת אותן לצוות ומחזירה תשובה."
+    },
+    {
+     "id": "dev",
+     "name": "אורי",
+     "gender": "m",
+     "role": "מפתח",
+     "avatar": "assets/avatar.glb",
+     "about": "מקבל מראש הצוות משימות בנייה: קוד, תיקונים ומחקר."
+    },
+    {
+     "id": "tester",
+     "name": "נועם",
+     "gender": "m",
+     "role": "בודק",
+     "avatar": "assets/avatar.glb",
+     "about": "בודק את העבודה: בדיקות, סקירת קוד ואימות."
+    },
+    {
+     "id": "extra",
+     "name": "שירה",
+     "gender": "f",
+     "role": "שיווק ולידים",
+     "avatar": "assets/avatar.glb",
+     "about": "כותבת מודעות ומסרים ומטפלת בלידים מהאתר.",
+     "tasks": [
+      "marketing",
+      "campaign",
+      "copywriting",
+      "seo",
+      "ads",
+      "leads",
+      "שיווק",
+      "קמפיין",
+      "מודע",
+      "מעקב לידים"
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "contracts",
+   "name": "מערכת החוזים",
+   "subtitle": "חוזים וחתימות",
+   "color": "#1E2A44",
+   "theme": "contracts",
+   "logo": "assets/heart.png",
+   "match": [
+    "contract",
+    "חוזים"
+   ],
+   "people": [
+    {
+     "id": "lead",
+     "name": "יונתן",
+     "gender": "m",
+     "role": "ראש צוות",
+     "avatar": "assets/avatar.glb",
+     "about": "מנהל את השיחה הראשית בפרויקט: מקבל ממך משימות, מחלק אותן לצוות ומחזיר תשובה."
+    },
+    {
+     "id": "dev",
+     "name": "תמר",
+     "gender": "f",
+     "role": "מפתחת",
+     "avatar": "assets/avatar.glb",
+     "about": "מקבלת מראש הצוות משימות בנייה: קוד, תיקונים ומחקר."
+    },
+    {
+     "id": "tester",
+     "name": "עידו",
+     "gender": "m",
+     "role": "בודק",
+     "avatar": "assets/avatar.glb",
+     "about": "בודק את העבודה: בדיקות, סקירת קוד ואימות."
+    },
+    {
+     "id": "extra",
+     "name": "רוני",
+     "gender": "f",
+     "role": "אבטחה ופרטיות",
+     "avatar": "assets/avatar.glb",
+     "about": "בודקת הרשאות, מידע אישי וחתימות.",
+     "tasks": [
+      "security",
+      "privacy",
+      "auth",
+      "permission",
+      "encrypt",
+      "אבטח",
+      "פרטיות",
+      "הרשא"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dashboard",
+   "name": "דשבורד החתונה",
+   "subtitle": "נתונים בזמן אמת",
+   "color": "#95A7CC",
+   "theme": "charts",
+   "logo": "assets/heart.png",
+   "match": [
+    "dashboard",
+    "דשבורד"
+   ],
+   "people": [
+    {
+     "id": "lead",
+     "name": "דנה",
+     "gender": "f",
+     "role": "ראשת צוות",
+     "avatar": "assets/avatar.glb",
+     "about": "מנהלת את השיחה הראשית בפרויקט: מקבלת ממך משימות, מחלקת אותן לצוות ומחזירה תשובה."
+    },
+    {
+     "id": "dev",
+     "name": "איתי",
+     "gender": "m",
+     "role": "מפתח",
+     "avatar": "assets/avatar.glb",
+     "about": "מקבל מראש הצוות משימות בנייה: קוד, תיקונים ומחקר."
+    },
+    {
+     "id": "tester",
+     "name": "ליאור",
+     "gender": "m",
+     "role": "בודק",
+     "avatar": "assets/avatar.glb",
+     "about": "בודק את העבודה: בדיקות, סקירת קוד ואימות."
+    },
+    {
+     "id": "extra",
+     "name": "גילי",
+     "gender": "f",
+     "role": "מעצבת",
+     "avatar": "assets/avatar.glb",
+     "about": "מעצבת מסכים, גרפים ונראות.",
+     "tasks": [
+      "design",
+      "style",
+      "css",
+      "layout",
+      "ui ",
+      "visual",
+      "עיצוב",
+      "עצב"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "planning-kit",
+   "name": "ערכת תכנון החתונה",
+   "subtitle": "רשימות וטפסים",
+   "color": "#F4F6FB",
+   "theme": "planning",
+   "logo": "assets/heart.png",
+   "match": [
+    "planning-kit",
+    "planning_kit",
+    "wedding-kit",
+    "ערכת"
+   ],
+   "people": [
+    {
+     "id": "lead",
+     "name": "אלון",
+     "gender": "m",
+     "role": "ראש צוות",
+     "avatar": "assets/avatar.glb",
+     "about": "מנהל את השיחה הראשית בפרויקט: מקבל ממך משימות, מחלק אותן לצוות ומחזיר תשובה."
+    },
+    {
+     "id": "dev",
+     "name": "הילה",
+     "gender": "f",
+     "role": "מפתחת",
+     "avatar": "assets/avatar.glb",
+     "about": "מקבלת מראש הצוות משימות בנייה: קוד, תיקונים ומחקר."
+    },
+    {
+     "id": "tester",
+     "name": "עמית",
+     "gender": "m",
+     "role": "בודק",
+     "avatar": "assets/avatar.glb",
+     "about": "בודק את העבודה: בדיקות, סקירת קוד ואימות."
+    },
+    {
+     "id": "extra",
+     "name": "יעל",
+     "gender": "f",
+     "role": "כותבת תוכן",
+     "avatar": "assets/avatar.glb",
+     "about": "כותבת טקסטים, רשימות והנחיות לזוגות.",
+     "tasks": [
+      "content",
+      "text",
+      "write",
+      "copy",
+      "translate",
+      "תוכן",
+      "כתיב",
+      "לכתוב",
+      "טקסט",
+      "תרגו"
+     ]
+    }
+   ]
+  }
+ ]
 }

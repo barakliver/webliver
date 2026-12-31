@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { FONT, INK, PAPER, canvasTexture } from './kit.js';
 
 const SPEED = 1.295; // metres per second in the walk clip
 const v = () => new T.Vector3();
@@ -14,67 +16,83 @@ function turn(bone, worldRot) {
 const angleFrom = (a, b, c) => Math.acos(T.MathUtils.clamp((a * a + b * b - c * c) / (2 * a * b), -1, 1));
 
 export class Worker {
-  constructor({ id, room, gltf, station, screen, rest }) {
-    Object.assign(this, { id, room, station, screen, rest, state: null, place: null, t: 0 });
+  constructor({ id, room, name, gltf, station, screen, seat, rest, nav }) {
+    Object.assign(this, { id, room, station, screen, seat, rest, nav, state: null, t: Math.random() * 20, typing: 0 });
     this.root = new T.Group();
-    gltf.scene.scale.setScalar(0.01);
-    gltf.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
-    this.root.add(gltf.scene);
+    const model = clone(gltf.scene);
+    model.scale.setScalar(0.01);
+    model.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+    this.root.add(model);
     this.hitbox = new T.Mesh(new T.BoxGeometry(0.75, 1.75, 0.75), new T.MeshBasicMaterial());
-    this.hitbox.position.y = 0.88; this.hitbox.visible = false;
-    this.root.add(this.hitbox);
-    this.mixer = new T.AnimationMixer(gltf.scene);
+    this.hitbox.position.y = 0.88; this.hitbox.visible = false; this.hitbox.userData.worker = this;
+    this.root.add(this.hitbox, this.#label(name));
+    this.mixer = new T.AnimationMixer(model);
     this.clips = {};
-    for (const c of gltf.animations) {
+    for (const original of gltf.animations) {
+      const c = original.clone();
       // The walk clip moves forward by itself; the path moves her instead.
       if (c.name === 'walk') for (const tr of c.tracks) if (/^Bip01\.position/.test(tr.name)) for (let i = 0; i < tr.values.length; i += 3) tr.values[i] = tr.values[i + 2] = 0;
       const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); this.clips[c.name] = a;
+      a.time = Math.random() * c.duration; // no two people move together
     }
-    const bone = (n) => gltf.scene.getObjectByName(n);
+    const bone = (n) => model.getObjectByName(n);
     this.arms = ['L', 'R'].map((s) => ({
       side: s === 'L' ? -1 : 1,
       upper: bone(`Bip01_${s}_UpperArm`), fore: bone(`Bip01_${s}_Forearm`), hand: bone(`Bip01_${s}_Hand`),
       knuckle: bone(`Bip01_${s}_Finger2`), index: bone(`Bip01_${s}_Finger1`), little: bone(`Bip01_${s}_Finger4`),
       fingers: [1, 2, 3, 4].map((n) => bone(`Bip01_${s}_Finger${n}`)),
     }));
-    // Floor points in room space: her seat, a step beside the chair, the break spot.
-    const at = (x, z) => station.localToWorld(new T.Vector3(x, 0, z)).setY(0.02);
-    this.seat = at(0, 0.62); this.aside = at(0.75, 1.05);
-    this.seatYaw = station.rotation.y + Math.PI;
-    this.typing = 0;
     this.#drawScreen(true);
+  }
+
+  #label(name) {
+    const tex = canvasTexture(256, 72, (g) => {
+      g.fillStyle = PAPER; g.beginPath(); g.roundRect(2, 2, 252, 68, 34); g.fill();
+      g.fillStyle = INK; g.font = `700 42px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.fillText(name, 128, 38);
+    });
+    this.label = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, toneMapped: false }));
+    this.label.scale.set(0.8, 0.225, 1);
+    return this.label;
   }
 
   setState(state) {
     if (state === this.state) return;
     const first = this.state === null;
     this.state = state;
-    const atDesk = state !== 'idle';
-    if (first) this.#put(atDesk);
-    else if (atDesk !== this.atDesk) this.path = atDesk ? [this.aside, this.seat] : [this.aside, this.rest];
-    this.atDesk = atDesk;
+    const goal = state === 'idle' ? this.rest : this.seat;
+    if (first) this.#arrive(goal, true);
+    else if (goal !== this.goal) this.path = this.#route(goal);
+    this.goal = goal;
     this.#drawScreen(true);
   }
-  #put(atDesk) {
-    this.path = null; this.pose = atDesk ? 'sit' : 'idle';
-    this.root.position.copy(atDesk ? this.seat : this.rest);
-    this.root.rotation.y = this.yaw = atDesk ? this.seatYaw : 0.55;
+  #arrive(spot, instant) {
+    this.path = null; this.at = spot; this.pose = spot.pose; this.yaw = spot.yaw;
+    if (!instant) return;
+    this.root.position.set(spot.x, 0.02, spot.z); this.root.rotation.y = spot.yaw;
     for (const [n, a] of Object.entries(this.clips)) a.setEffectiveWeight(n === this.pose ? 1 : 0);
+  }
+  // Step away from the chair, walk around the furniture, step up to the new place.
+  #route(goal) {
+    const from = this.at?.aside || this.root.position, to = goal.aside || goal;
+    const way = this.nav.path(from, to) || [];
+    this.at = null;
+    return [from, ...way.slice(1, -1), to, goal].map((p) => new T.Vector3(p.x, 0.02, p.z));
   }
 
   #walk(dt) {
     if (!this.path) return;
-    const goal = this.path[0], d = v().subVectors(goal, this.root.position).setY(0), left = d.length();
     this.pose = 'walk';
-    const step = SPEED * 0.85 * dt;
-    if (left > step) {
-      this.root.position.addScaledVector(d.normalize(), step);
-      this.yaw = Math.atan2(d.x, d.z);
-    } else {
-      this.root.position.copy(goal);
-      this.path = this.path.length > 1 ? this.path.slice(1) : null;
-      if (!this.path) { this.pose = this.atDesk ? 'sit' : 'idle'; this.yaw = this.atDesk ? this.seatYaw : 0.55; }
+    let step = SPEED * 0.95 * dt;
+    while (this.path.length) {
+      const d = v().subVectors(this.path[0], this.root.position), left = d.length();
+      if (left > step) {
+        this.root.position.addScaledVector(d.normalize(), step);
+        this.yaw = Math.atan2(d.x, d.z);
+        return;
+      }
+      this.root.position.copy(this.path.shift()); step -= left;
     }
+    this.#arrive(this.goal);
   }
 
   tick(dt) {
@@ -85,13 +103,13 @@ export class Worker {
     const turnBy = Math.atan2(Math.sin(this.yaw - this.root.rotation.y), Math.cos(this.yaw - this.root.rotation.y));
     this.root.rotation.y += turnBy * k;
     for (const [n, a] of Object.entries(this.clips)) a.setEffectiveWeight(a.getEffectiveWeight() + ((n === this.pose ? 1 : 0) - a.getEffectiveWeight()) * k);
-    this.clips.walk.timeScale = 0.85;
+    this.clips.walk.timeScale = 0.95;
     this.mixer.update(dt);
     const type = this.state === 'working' && this.pose === 'sit' && !this.path ? 1 : 0;
     this.typing += (type - this.typing) * (1 - Math.exp(-dt * 4));
     if (this.typing > 0.01) { this.root.updateMatrixWorld(true); this.arms.forEach((a) => this.#type(a)); }
-    this.screen.glow.intensity = type * 0.9;
     if (type) this.#drawScreen();
+    this.label.position.y += ((this.pose === 'sit' ? 1.5 : 1.95) - this.label.position.y) * k;
   }
 
   // Rocketbox has no typing clip, so the arms are solved onto the keyboard.
@@ -125,10 +143,11 @@ export class Worker {
   }
 
   #drawScreen(force) {
-    const frame = Math.floor(this.t * 6);
+    const frame = Math.floor(this.t * 5);
     if (!force && frame === this.lastFrame) return;
     this.lastFrame = frame;
     const { ctx: g, tex } = this.screen;
+    g.setTransform(0.5, 0, 0, 0.5, 0, 0);
     const on = this.state === 'working', wait = this.state === 'waiting';
     g.fillStyle = on ? '#F4F6FB' : wait ? '#C9302A' : '#0E1422'; g.fillRect(0, 0, 512, 288);
     if (on) {

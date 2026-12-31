@@ -13,22 +13,38 @@
   <button id="menuBtn" class="btn" aria-expanded="false" aria-controls="menu">צוותים</button>
   <h1>המשרד</h1>
   <p id="count" aria-live="polite">טוען…</p>
+  <div id="usage" hidden></div>
   <button id="allBtn" class="btn">כל המשרד</button>
 </header>
 <nav id="menu" aria-label="צוותים">
   <div id="teams"></div>
-  <details id="loose" hidden>
+  <details id="folders" hidden>
     <summary></summary>
-    <p>בחר אילו תיקיות שייכות לחדר.</p>
+    <p>לכל תיקייה של Claude Code בחר חדר.</p>
     <ul></ul>
   </details>
+  <button id="link">חיבור מד ניצול ובקשות אישור</button>
 </nav>
 <main>
   <canvas id="scene" aria-label="תצוגה תלת־ממדית של המשרד"></canvas>
-  <button id="alert" hidden><b>!</b><span></span></button>
   <p id="loading">טוען את המשרד…</p>
   <section id="card" hidden aria-label="פרטי עובד"></section>
 </main>
+<dialog id="linkDialog" aria-labelledby="linkTitle">
+  <h2 id="linkTitle">חיבור ל־Claude Code</h2>
+  <div id="linkOn">
+    <p>החיבור משנה את קובץ ההגדרות של Claude Code, <code dir="ltr">~/.claude/settings.json</code>, ומוסיף שני דברים:</p>
+    <ul>
+      <li><b>שורת מצב:</b> מראה בטרמינל את אחוז הניצול ומעבירה אותו למשרד.</li>
+      <li><b>התראת אישור:</b> מסמנת חדר באדום כש־Claude Code מחכה לאישור שלך.</li>
+    </ul>
+    <p>לפני השינוי נשמר עותק של הקובץ הקיים. אפשר לנתק מכאן בכל רגע.</p>
+    <p id="linkOther" hidden>כבר מוגדרת אצלך שורת מצב אחרת. היא תישאר, ולכן מד הניצול לא יוצג.</p>
+  </div>
+  <p id="linkOff">הניתוק מסיר מקובץ ההגדרות רק את מה שהמשרד הוסיף. מד הניצול ייעלם.</p>
+  <p id="linkError" class="ask" hidden>השינוי לא נשמר. ייתכן שקובץ ההגדרות לא תקין.</p>
+  <form method="dialog"><button type="button" id="linkGo" class="btn">לחבר</button><button class="plain">ביטול</button></form>
+</dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

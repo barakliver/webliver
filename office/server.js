@@ -4,14 +4,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LogWatcher, buildState } from './lib/watcher.js';
+import { Connection } from './lib/connect.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const config = JSON.parse(readFileSync(path.join(here, 'office.config.json'), 'utf8'));
+// Rooms that should stay out of git.
+try { config.rooms.push(...JSON.parse(readFileSync(path.join(here, 'rooms.local.json'), 'utf8'))); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 const port = Number(process.env.PORT) || config.port;
 const claudeDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 const watcher = new LogWatcher(path.join(claudeDir, 'projects'));
 
-// The only file this server writes: which folder belongs to which room.
+const connection = new Connection(claudeDir, here, path.join(here, 'live'));
+
+// Written by this server: which folder belongs to which room.
 const localFile = path.join(here, 'local.json');
 let assigned = {};
 try { assigned = JSON.parse(readFileSync(localFile, 'utf8')); } catch { /* first run */ }
@@ -33,14 +38,12 @@ const json = (res, code, body) => {
 };
 
 async function assign(req, res) {
-  // A web page from elsewhere must not be able to change the setup.
-  if (!HOSTS.has((req.headers.origin || '').replace('http://', ''))) return json(res, 403, { error: 'origin' });
   let body = '';
   for await (const c of req) if ((body += c).length > 4096) return json(res, 413, { error: 'size' });
   let cwd, room;
   try { ({ cwd, room } = JSON.parse(body)); } catch { return json(res, 400, { error: 'json' }); }
   const known = watcher.sessions().some((s) => s.cwd === cwd);
-  if (!known || !config.rooms.some((r) => r.id === room)) return json(res, 400, { error: 'unknown' });
+  if (!known || (room !== null && !config.rooms.some((r) => r.id === room))) return json(res, 400, { error: 'unknown' });
   assigned = { ...assigned, [cwd]: room };
   await fs.writeFile(localFile, JSON.stringify(assigned, null, 2));
   json(res, 200, { ok: true });
@@ -64,11 +67,18 @@ const server = http.createServer(async (req, res) => {
     // Refuse other host names, so an outside site cannot reach this server by DNS tricks.
     if (!HOSTS.has(req.headers.host)) return json(res, 403, { error: 'host' });
     const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (req.method === 'POST' && url === '/api/assign') return await assign(req, res);
+    if (req.method === 'POST') {
+      // A web page from elsewhere must not be able to change the setup.
+      if (!HOSTS.has((req.headers.origin || '').replace('http://', ''))) return json(res, 403, { error: 'origin' });
+      if (url === '/api/assign') return await assign(req, res);
+      if (url === '/api/connect') { await connection.connect(); return json(res, 200, { ok: true }); }
+      if (url === '/api/disconnect') { await connection.disconnect(); return json(res, 200, { ok: true }); }
+    }
     if (req.method !== 'GET') return json(res, 405, { error: 'method' });
     if (url === '/api/state') {
       await watcher.refresh();
-      return json(res, 200, { ...buildState(config, assigned, watcher.sessions()), logsMissing: watcher.missing });
+      const [link, usage, prompts] = await Promise.all([connection.status(), connection.usage(), connection.prompts()]);
+      return json(res, 200, { ...buildState(config, assigned, watcher.sessions(), Date.now(), prompts), logsMissing: watcher.missing, link, usage });
     }
     await serveFile(url, res);
   } catch (e) {

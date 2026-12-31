@@ -4,7 +4,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { applyLine, closingQuestion, newSession, summarize } from '../lib/transcript.js';
-import { LogWatcher, buildState } from '../lib/watcher.js';
+import { LogWatcher, buildState, seatFor } from '../lib/watcher.js';
+import { Connection } from '../lib/connect.js';
 
 const T0 = Date.parse('2026-01-01T10:00:00Z');
 const at = (s) => new Date(T0 + s * 1000).toISOString();
@@ -71,5 +72,79 @@ test('folders go to rooms by name or by choice', () => {
   const s = buildState(cfg, { 'C:\\x': 'r' }, [mk('C:\\dev\\Before-I-Do', 'working'), mk('C:\\x', 'waiting'), mk('C:\\other', 'idle')]);
   assert.equal(s.rooms[0].people[0].state, 'waiting');
   assert.equal(s.rooms[0].waiting, 'q?');
-  assert.deepEqual(s.unassigned.map((u) => u.name), ['other']);
+  assert.deepEqual(s.folders.filter((f) => !f.room).map((f) => f.name), ['C:/other']);
+});
+
+const people = [{ id: 'lead' }, { id: 'dev' }, { id: 'tester' }, { id: 'extra', tasks: ['security'] }];
+test('sub-agents get a seat by their task', () => {
+  assert.equal(seatFor({ task: 'Security review', type: '' }, people), 'extra');
+  assert.equal(seatFor({ task: 'Run tests', type: '' }, people), 'tester');
+  assert.equal(seatFor({ task: 'בדיקת הטופס', type: '' }, people), 'tester');
+  assert.equal(seatFor({ task: 'Build latest insecurity form', type: '' }, people), 'dev');
+  assert.equal(seatFor({ task: 'web-security', type: '' }, people), 'extra');
+});
+test('a sub-agent works beside the lead until it finishes', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'office-'));
+  const sub = path.join(root, 'p', 's1', 'subagents');
+  await fs.mkdir(sub, { recursive: true });
+  await fs.writeFile(path.join(root, 'p', 's1.jsonl'), JSON.stringify(user(0, 'x')) + '\n');
+  const rows = [user(1, 'secret prompt', { isSidechain: true, cwd: '/elsewhere' }), { ...bot(3, [tool('Edit')]), isSidechain: true }];
+  await fs.writeFile(path.join(sub, 'agent-1.jsonl'), rows.map((x) => JSON.stringify(x) + '\n').join(''));
+  const meta = path.join(sub, 'agent-1.meta.json');
+  await fs.writeFile(meta, JSON.stringify({ description: 'Fix form', agentType: 'general-purpose' }));
+  const cfg = { rooms: [{ id: 'r', match: ['before'], people }] };
+  const w = new LogWatcher(root);
+  const dev = async () => { await w.refresh(); return buildState(cfg, {}, w.sessions(T0 + 9000)).rooms[0].people[1]; };
+  let d = await dev();
+  assert.deepEqual([d.state, d.title, d.action, d.tokens.fresh], ['working', 'Fix form', 'edit', 15]);
+  assert.ok(!JSON.stringify(d).includes('secret'));
+  await fs.writeFile(meta, JSON.stringify({ description: 'Fix form', finished: true }));
+  d = await dev();
+  assert.deepEqual([d.state, d.tasks], ['idle', [{ name: 'Fix form', done: true }]]);
+  await fs.rm(root, { recursive: true });
+});
+test('a permission prompt waits until the log moves on', () => {
+  const cfg = { rooms: [{ id: 'r', match: ['x'], people }] };
+  const s = (lastAt) => [{ cwd: '/x', sessionId: 'a', state: 'working', lastAt, tasks: [], skills: [], agents: [] }];
+  assert.ok(buildState(cfg, {}, s(5), 9, { a: 7 }).rooms[0].waiting);
+  assert.equal(buildState(cfg, {}, s(8), 9, { a: 7 }).rooms[0].waiting, null);
+});
+test('connecting keeps other settings, disconnecting restores them', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'office-'));
+  const file = path.join(dir, 'settings.json'), live = path.join(dir, 'live');
+  const mine = { model: 'x', hooks: { Notification: [{ matcher: 'idle_prompt', hooks: [{ type: 'command', command: 'beep' }] }], Stop: [] } };
+  await fs.writeFile(file, JSON.stringify(mine));
+  const c = new Connection(dir, 'C:\\my office', live);
+  await c.connect(); await c.connect();
+  const s = JSON.parse(await fs.readFile(file, 'utf8'));
+  assert.equal(s.hooks.Notification.length, 2);
+  assert.match(s.statusLine.command, /^node "C:\/my office.*connect\/report\.js" usage$/);
+  assert.deepEqual(await c.status(), { usage: true, otherStatusLine: false, prompts: true });
+  await c.disconnect();
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), mine);
+  await fs.writeFile(file, JSON.stringify({ statusLine: { type: 'command', command: 'theirs' } }));
+  await c.connect();
+  assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).statusLine.command, 'theirs');
+  await fs.writeFile(file, '{ broken');
+  await assert.rejects(c.connect());
+  assert.equal(await fs.readFile(file, 'utf8'), '{ broken');
+  await fs.rm(dir, { recursive: true });
+});
+test('a usage window disappears after it renews', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'office-'));
+  await fs.writeFile(path.join(dir, 'usage.json'), JSON.stringify({ five: { used: 20, resets: 10 }, week: { used: 40, resets: 100 }, at: 1 }));
+  const c = new Connection(dir, dir, dir);
+  assert.deepEqual(await c.usage(50000), { five: null, week: { used: 40, resets: 100000 }, at: 1 });
+  assert.equal(await c.usage(200000), null);
+  await fs.rm(dir, { recursive: true });
+});
+test('walkers go around furniture and stop when there is no way', async () => {
+  const { Nav } = await import('../public/nav.js');
+  const n = new Nav(0, 0, 10, 10);
+  n.block(4, 0, 5, 7);
+  const way = n.path({ x: 1, z: 1 }, { x: 9, z: 1 });
+  assert.ok(way.some((p) => p.z > 7));
+  assert.ok(way.length < 8);
+  n.block(4, 0, 5, 10);
+  assert.equal(n.path({ x: 1, z: 1 }, { x: 9, z: 1 }), null);
 });
