@@ -33,8 +33,8 @@ const drafts = {}; // unsent text for each person
 const office = new Office($('#scene'), {
   onRoom: (id) => { select(null); office.showRoom(id); },
   onPerson: (_, id) => select(id),
-  onReady: () => { $('#loading').hidden = true; draw(); },
-  onError: () => { $('#loading').textContent = 'התצוגה התלת־ממדית לא נטענה. התפריט ממשיך לעבוד.'; },
+  onReady: () => { $('#loading').hidden = true; report({ scene: 'ok' }); draw(); },
+  onError: () => { report({ scene: 'failed' }); $('#loading').textContent = 'התצוגה התלת־ממדית לא נטענה. התפריט ממשיך לעבוד.'; },
   makeAlert: (room) => {
     const b = el('button', { className: 'alert', onclick: () => select(asking()?.to || 'lead') }, el('b', {}, '!'), el('span', {}, `${room.name} מחכה לך`));
     $('main').append(b);
@@ -59,8 +59,7 @@ function select(id) {
   if (id) { $('#text').value = drafts[id] || ''; office.showPerson(ROOM.id, id); note(''); checkReach(); }
   openMenu(false); draw();
 }
-let aboutReach = false; // the note says why sending is unavailable
-function note(text, bad) { aboutReach = false; const n = $('#note'); n.textContent = text; n.hidden = !text; n.classList.toggle('bad', !!bad); }
+function note(text, bad) { const n = $('#note'); n.textContent = text; n.hidden = !text; n.classList.toggle('bad', !!bad); }
 
 // Only plain https links become links.
 const rich = (text) => String(text).split(/(https:\/\/[^\s<>"')\]]+)/).map((s, i) => (i % 2 ? el('a', { href: s, target: '_blank', rel: 'noopener', dir: 'ltr' }, s) : s));
@@ -106,7 +105,7 @@ function drawCard(list) {
   $('#giveLabel').textContent = p.question ? 'התשובה שלך' : `משימה ל${p.name}`;
   $('#text').placeholder = p.question ? '' : 'מה לעשות?';
   $('#go').textContent = sending ? 'שולח…' : p.question ? 'שליחת תשובה' : 'שליחת משימה';
-  $('#go').disabled = sending || !db || reach !== 'available';
+  $('#go').disabled = sending;
   const mine = tasks.filter((t) => t.to === p.id).slice(0, 8);
   $('#more').replaceChildren(el('h3', {}, 'משימות אחרונות'), ...(mine.length ? mine.map((t) => taskEl(t)) : [el('p', { className: 'sub' }, 'עוד אין')]),
     el('h3', {}, 'הגדרת תפקיד'), el('p', {}, p.about));
@@ -121,40 +120,51 @@ function draw() {
   office.update({ manager: MANAGER, rooms: [{ ...ROOM, waiting: asking()?.question || null, people: list }] });
 }
 
-const WHY = {
-  no_session: 'השיחה שמנהלת את המשרד לא זמינה כרגע. אפשר לפתוח אותה באפליקציית Claude ולנסות שוב.',
-  writers_only: 'רק בעל המשרד יכול לשלוח משימות.',
-  off: 'אי אפשר לשלוח משימות מהתצוגה הזו. פתח את המשרד בדף שלו ב־claude.ai.',
-};
+// Technical state only, so the managing session can see why a message did not arrive.
+const seen = { opened: Date.now(), width: innerWidth };
+let reporting = Promise.resolve();
+function report(more) {
+  Object.assign(seen, more, { reach, comments: !!comments, at: Date.now() });
+  if (db) reporting = reporting.then(() => db.doc('diag/page').set({ ...seen })).catch(() => {});
+}
+
+const SAVED = 'המשימה נשמרה, אבל הדף לא הצליח להעיר את Claude. כתוב בשיחה שמנהלת את המשרד: יש משימה';
 async function checkReach() {
   if (!comments) return;
-  try { reach = await comments.canSendToClaude(); } catch { reach = 'off'; }
-  if (reach !== 'available') { note(WHY[reach] || WHY.off, true); aboutReach = true; } else if (aboutReach) note('');
-  draw();
+  const before = reach;
+  try { reach = await comments.canSendToClaude(); } catch (e) { reach = `error ${e?.code || ''}`; }
+  if (reach !== before) report();
 }
 
 $('#give').onsubmit = async (e) => {
   e.preventDefault();
   const text = $('#text').value.trim(), to = selected, p = ROOM.people.find((x) => x.id === to);
-  if (!text || sending || !db || !comments) return;
+  if (sending) return;
+  if (!text) return note('כתוב קודם מה לעשות.', true);
+  if (!db) return note('הנתונים עוד לא נטענו. חכה רגע ונסה שוב.', true);
   const q = questionFor(to), id = q?.id || `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ref = db.doc(`tasks/${id}`);
   sending = true; note(''); draw();
-  // The row is saved before the message goes, so the manager always finds it.
-  const saved = q ? ref.update({ status: 'answered', answer: text, answeredAt: Date.now() }) : ref.set({ to, text, status: 'sent', at: Date.now() });
-  saved.catch(() => {});
-  try {
-    const body = q ? `תשובה לשאלה של ${p.name} [${id}]\n\n${text}` : `משימה ל${p.name}, ${p.role}, חדר ${ROOM.name} [${id}]\n\n${text}`;
-    const target = q?.thread ? { threadId: q.thread } : { anchor: await comments.anchorFor($('#give')) };
-    const [sent] = await Promise.all([comments.sendToClaude({ ...target, text: body }), saved]);
-    if (!q?.thread) ref.update({ thread: sent.threadId }).catch(() => {});
-    drafts[to] = '';
-    if (selected === to) { $('#text').value = ''; note(q ? 'התשובה נשלחה.' : 'המשימה נשלחה. העבודה תתחיל בקרוב.'); }
-  } catch (err) {
-    saved.then(() => (q ? ref.update({ status: 'waiting' }) : ref.delete())).catch(() => {});
-    note(err?.code === 'consent_required' ? 'לא נשלח. צריך לאשר לדף לשלוח הודעות ל־Claude.' : err?.code === 'claude_unavailable' ? WHY.no_session
-      : err?.code === 'rate_limited' ? 'לא נשלח. חכה רגע ונסה שוב.' : 'לא נשלח. הטקסט נשמר כאן, אפשר לנסות שוב.', true);
-  }
+  // The row is saved whatever happens to the message, so no task is lost.
+  const saved = (q ? ref.update({ status: 'answered', answer: text, answeredAt: Date.now() }) : ref.set({ to, text, status: 'sent', at: Date.now() })).then(() => true, (err) => { report({ save: String(err?.code || err) }); return false; });
+  const waiting = setTimeout(() => note('מחכה לאישור שלך לשליחה. חפש חלון אישור בדף.'), 6000);
+  let thread = null, code = '';
+  if (comments) {
+    try {
+      const body = q ? `תשובה לשאלה של ${p.name} [${id}]\n\n${text}` : `משימה ל${p.name}, ${p.role}, חדר ${ROOM.name} [${id}]\n\n${text}`;
+      const target = q?.thread ? { threadId: q.thread } : { anchor: await comments.anchorFor($('#give')) };
+      thread = (await comments.sendToClaude({ ...target, text: body })).threadId;
+    } catch (err) { code = String(err?.code || err); }
+  } else code = 'no_comments';
+  clearTimeout(waiting);
+  const ok = await saved;
+  report({ send: code || 'ok' });
+  if (ok && thread && !q?.thread) ref.update({ thread }).catch(() => {});
+  if (ok || thread) { drafts[to] = ''; if (selected === to) $('#text').value = ''; }
   sending = false; draw();
+  if (selected !== to) return;
+  if (thread) note(q ? 'התשובה נשלחה.' : 'המשימה נשלחה. העבודה תתחיל בקרוב.');
+  else if (ok) note(SAVED, true);
+  else note('לא נשלח. הטקסט נשאר כאן, אפשר לנסות שוב.', true);
 };
 $('#allBtn').onclick = () => { select(null); office.showAll(); };
 $('#menuBtn').onclick = () => openMenu(!$('#menu').classList.contains('open'));
@@ -172,10 +182,10 @@ draw();
 const slow = setTimeout(() => { if (!loaded) { dbError = 'הנתונים לא נטענו. רענן את הדף.'; draw(); } }, 15e3);
 const fail = () => { dbError = 'אין קשר לנתונים. רענן את הדף.'; draw(); };
 window.claude?.use('db').then((d) => {
-  db = d;
+  db = d; report();
   if (!db) return fail();
   const got = () => { loaded = true; dbError = ''; clearTimeout(slow); draw(); };
   db.collection('tasks').orderBy('at', 'desc').limit(40).onSnapshot((s) => { tasks = s.docs.map((x) => ({ ...x.data(), id: x.id })); got(); }, fail);
   db.collection('people').onSnapshot((s) => { live = Object.fromEntries(s.docs.map((x) => [x.id, x.data()])); draw(); }, fail);
 });
-window.claude?.use('comments').then((c) => { comments = c; if (c) checkReach(); });
+window.claude?.use('comments').then((c) => { comments = c; report(); checkReach(); });
