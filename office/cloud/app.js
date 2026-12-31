@@ -1,5 +1,10 @@
 import { Office } from './office.js';
-import { MANAGER, ROOM } from './room.js';
+import { MANAGER, ROOMS } from './rooms.js';
+
+// A person is named everywhere by one key: room and person.
+const keyOf = (room, person) => `${room}.${person}`;
+const everyone = ROOMS.flatMap((room) => room.people.map((p) => ({ ...p, person: p.id, id: keyOf(room.id, p.id), room })));
+const byKey = new Map(everyone.map((p) => [p.id, p]));
 
 const $ = (s) => document.querySelector(s);
 // Saved text goes in as text nodes only, so it can never become markup.
@@ -32,20 +37,20 @@ const drafts = {}; // unsent text for each person
 
 const office = new Office($('#scene'), {
   onRoom: (id) => { select(null); office.showRoom(id); },
-  onPerson: (_, id) => select(id),
+  onPerson: (room, id) => select(keyOf(room, id)),
   onReady: () => { $('#loading').hidden = true; report({ scene: 'ok' }); draw(); },
   onError: () => { report({ scene: 'failed' }); $('#loading').textContent = 'התצוגה התלת־ממדית לא נטענה. התפריט ממשיך לעבוד.'; },
   makeAlert: (room) => {
-    const b = el('button', { className: 'alert', onclick: () => select(asking()?.to || 'lead') }, el('b', {}, '!'), el('span', {}, `${room.name} מחכה לך`));
+    const b = el('button', { className: 'alert', onclick: () => select(asking(room.id)?.to || keyOf(room.id, 'lead')) }, el('b', {}, '!'), el('span', {}, `${room.name} מחכה לך`));
     $('main').append(b);
     return b;
   },
 });
 
-const asking = () => tasks.find((t) => t.status === 'waiting' && t.question);
+const asking = (room) => tasks.find((t) => t.status === 'waiting' && t.question && byKey.get(t.to)?.room.id === room);
 const questionFor = (id) => tasks.find((t) => t.status === 'waiting' && t.question && t.to === id);
 function people() {
-  return ROOM.people.map((p) => {
+  return everyone.map((p) => {
     const l = live[p.id] || {}, q = questionFor(p.id);
     const state = q ? 'waiting' : l.state === 'working' ? 'working' : 'idle';
     return { ...p, state, question: q?.question, title: state === 'working' ? l.title : null, since: state === 'working' ? l.since : null, at: l.at };
@@ -56,7 +61,7 @@ function openMenu(open) { $('#menu').classList.toggle('open', open); $('#menuBtn
 function select(id) {
   if (selected) drafts[selected] = $('#text').value;
   selected = id;
-  if (id) { $('#text').value = drafts[id] || ''; office.showPerson(ROOM.id, id); note(''); checkReach(); }
+  if (id) { $('#text').value = drafts[id] || ''; office.showPerson(byKey.get(id).room.id, byKey.get(id).person); note(''); checkReach(); }
   openMenu(false); draw();
 }
 function note(text, bad) { const n = $('#note'); n.textContent = text; n.hidden = !text; n.classList.toggle('bad', !!bad); }
@@ -65,26 +70,30 @@ function note(text, bad) { const n = $('#note'); n.textContent = text; n.hidden 
 const rich = (text) => String(text).split(/(https:\/\/[^\s<>"')\]]+)/).map((s, i) => (i % 2 ? el('a', { href: s, target: '_blank', rel: 'noopener', dir: 'ltr' }, s) : s));
 const ask = (q) => el('p', { className: 'ask' }, 'מחכה לתשובה שלך', el('span', {}, String(q)));
 function taskEl(t, withName) {
-  const who = ROOM.people.find((p) => p.id === t.to)?.name;
+  const who = byKey.get(t.to)?.name;
   return el('article', { className: 'task' }, el('b', {}, String(t.text ?? '')),
     el('p', { className: 'sub' }, `${withName && who ? `${who} · ` : ''}${STATUS[t.status] || ''} · ${ago(t.doneAt || t.at)}`),
     t.result && el('p', { className: 'result' }, ...rich(t.result)));
 }
 
+// White text only where it is readable.
+const dark = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2); return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.2; };
 function drawTeam(list) {
-  const waiting = asking();
-  const box = el('div', { className: 'team' },
-    el('button', { className: 'head', onclick: () => { select(null); office.showRoom(ROOM.id); } }, el('span', {}, el('b', {}, ROOM.name), el('small', {}, ROOM.subtitle))),
-    waiting && ask(waiting.question),
-    ...list.map((p) => {
-      const b = el('button', { className: `person ${p.state}`, onclick: () => select(p.id) },
-        el('span', { className: 'dot' }), el('b', {}, p.name), p.since ? clockEl(p.since) : el('span', {}),
-        el('span', { className: 'meta' }, `${p.role} · ${say(p, ...STATE[p.state])}`));
-      b.setAttribute('aria-current', selected === p.id);
-      return b;
-    }));
-  box.style.setProperty('--c', ROOM.color); box.style.setProperty('--t', '#fff');
-  $('#teams').replaceChildren(box);
+  $('#teams').replaceChildren(...ROOMS.map((room) => {
+    const waiting = asking(room.id);
+    const box = el('div', { className: 'team' },
+      el('button', { className: 'head', onclick: () => { select(null); office.showRoom(room.id); } }, el('span', {}, el('b', {}, room.name), el('small', {}, room.subtitle))),
+      waiting && ask(waiting.question),
+      ...list.filter((p) => p.room === room).map((p) => {
+        const b = el('button', { className: `person ${p.state}`, onclick: () => select(p.id) },
+          el('span', { className: 'dot' }), el('b', {}, p.name), p.since ? clockEl(p.since) : el('span', {}),
+          el('span', { className: 'meta' }, `${p.role} · ${say(p, ...STATE[p.state])}`));
+        b.setAttribute('aria-current', selected === p.id);
+        return b;
+      }));
+    box.style.setProperty('--c', room.color); box.style.setProperty('--t', dark(room.color) ? '#fff' : '#1E2A44');
+    return box;
+  }));
   $('#tasks').replaceChildren(...(tasks.length ? tasks.slice(0, 20).map((t) => taskEl(t, true))
     : [el('p', { className: 'sub' }, dbError || (loaded ? 'עוד אין משימות. לחץ על עובד וכתוב לו מה לעשות.' : 'טוען משימות…'))]));
 }
@@ -99,7 +108,7 @@ function drawCard(list) {
   const close = el('button', { className: 'close', onclick: () => select(null) }, '×');
   close.setAttribute('aria-label', 'סגירת הכרטיס');
   $('#top').replaceChildren(
-    el('header', {}, el('div', {}, el('h2', {}, p.name), el('p', { className: 'sub' }, `${p.role} · ${ROOM.name}`)), close),
+    el('header', {}, el('div', {}, el('h2', {}, p.name), el('p', { className: 'sub' }, `${p.role} · ${p.room.name}`)), close),
     p.question ? ask(p.question) : el('p', {}, p.title || say(p, ...STATE[p.state]), p.since && ' · ', p.since && clockEl(p.since)),
     ...(p.state === 'working' && p.at && Date.now() - p.at > QUIET ? [el('p', { className: 'sub' }, `אין עדכון חדש. העדכון האחרון: ${ago(p.at)}`)] : []));
   $('#giveLabel').textContent = p.question ? 'התשובה שלך' : `משימה ל${p.name}`;
@@ -114,10 +123,10 @@ function drawCard(list) {
 function draw() {
   const list = people(), active = list.filter((p) => p.state === 'working').length, waits = tasks.filter((t) => t.status === 'waiting').length, queued = tasks.filter((t) => t.status === 'sent').length;
   $('#count').textContent = dbError || (!loaded ? 'טוען…' : waits ? 'יש שאלה שמחכה לך' : active === 1 ? 'עובד פעיל אחד' : active ? `${active} עובדים פעילים` : queued ? 'משימה נשלחה, מחכה להתחלה' : 'כולם פנויים');
-  $('#menuBtn').textContent = waits ? 'צוות (מחכים לך)' : 'צוות';
+  $('#menuBtn').textContent = waits ? 'צוותים (מחכים לך)' : 'צוותים';
   $('#menuBtn').classList.toggle('red', waits > 0);
   drawTeam(list); drawCard(list);
-  office.update({ manager: MANAGER, rooms: [{ ...ROOM, waiting: asking()?.question || null, people: list }] });
+  office.update({ manager: MANAGER, rooms: ROOMS.map((room) => ({ ...room, waiting: asking(room.id)?.question || null, people: list.filter((p) => p.room === room).map((p) => ({ ...p, id: p.person })) })) });
 }
 
 // Technical state only, so the managing session can see why a message did not arrive.
@@ -138,7 +147,7 @@ async function checkReach() {
 
 $('#give').onsubmit = async (e) => {
   e.preventDefault();
-  const text = $('#text').value.trim(), to = selected, p = ROOM.people.find((x) => x.id === to);
+  const text = $('#text').value.trim(), to = selected, p = byKey.get(to);
   if (sending) return;
   if (!text) return note('כתוב קודם מה לעשות.', true);
   if (!db) return note('הנתונים עוד לא נטענו. חכה רגע ונסה שוב.', true);
@@ -150,7 +159,7 @@ $('#give').onsubmit = async (e) => {
   let thread = null, code = '';
   if (comments) {
     try {
-      const body = q ? `תשובה לשאלה של ${p.name} [${id}]\n\n${text}` : `משימה ל${p.name}, ${p.role}, חדר ${ROOM.name} [${id}]\n\n${text}`;
+      const body = q ? `תשובה לשאלה של ${p.name} [${id}]\n\n${text}` : `משימה ל${p.name}, ${p.role}, חדר ${p.room.name} [${id}]\n\n${text}`;
       const target = q?.thread ? { threadId: q.thread } : { anchor: await comments.anchorFor($('#give')) };
       thread = (await comments.sendToClaude({ ...target, text: body })).threadId;
     } catch (err) { code = String(err?.code || err); }
@@ -175,7 +184,7 @@ setInterval(() => { if (!document.hidden && selected) checkReach(); }, 30e3);
 // A new version reloads the page: keep unsent text and the open card.
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ selected, drafts: selected ? { ...drafts, [selected]: $('#text').value } : drafts }));
-const restore = (d) => { if (d?.drafts) Object.assign(drafts, d.drafts); if (ROOM.people.some((p) => p.id === d?.selected)) select(d.selected); };
+const restore = (d) => { if (d?.drafts) Object.assign(drafts, d.drafts); if (byKey.has(d?.selected)) select(d.selected); };
 if (hot?.ready) hot.ready(restore);
 draw();
 
